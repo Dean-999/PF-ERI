@@ -14,14 +14,14 @@ The [project-wide PRD](prd/pferi.md) defines the overall goals and acceptance cr
 
 | Deliverable | Current state |
 |---|---|
-| R1 — Task, data and supervision | Raw resources and recorded-use inventory available; evidence rubric, references, assessors and data roles not yet qualified. |
+| R1 — Task, data and supervision | Metadata acquisition capacity and a draft lateral-coat rubric available; evidence references, assessors, diagnostic budget and data roles not yet qualified. |
 | R2 — Trained evidence model E | Not started; no trained PF-ERI evidence checkpoint. |
 | R3 — Working M + E + policy system | Fixed matcher component available; E and learned acceptance policy absent. |
 | R4 — Fair locked comparison | Prospective requirements defined; execution protocol and numerical targets not frozen. |
 | R5 — Complete empirical answer | A closed historical observer prototype exists; no learned-E utility result. |
 | R6 — Reproducible research package | Clean code, dependency lock and migrated resources available; trained-experiment package incomplete. |
 
-The next research step is **R1 / stage 1**, not another observer run: qualify the observable evidence target and assessor process, allocate development/validation roles, and justify comparison/precision requirements. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
+The current work is **R1 / stage 1 preparation**, under the [candidate evidence rubric and qualification gates](prd/pferi.md#r1-preparation-observable-target-and-data-contract). Next, settle the assessor budget and anonymous-material/file specification, implement its import checks, then conduct the two-assessor construct qualification before the diagnostic or model development. Source masks and available pose annotations are reused only for their supported tasks; marking readability and anatomical correspondence still require qualified references. Future learning roles remain unassigned. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
 
 The [implementation sequence and responsibility map](prd/pferi.md#implementation-sequence-and-repository-ownership) fixes steps 0-10. The [first batch, steps 0-5, passed its engineering acceptance](results/002_m3_pair_benchmark.md#first-implementation-batch--steps-0-5): the baseline is preserved, document/data/matcher boundaries checked and read-only entry points verified. Already-correct parts remain unchanged. Steps 6-10 depend on qualified supervision and evaluation capacity; refactoring does not complete R2-R5.
 
@@ -38,6 +38,8 @@ uv sync --extra test
 ```
 
 The inspectors read metadata or saved component artifacts; they do not load models, edit labels or select a cohort. The resource inspector preserves source row order and checks recorded image-to-identity bindings. Its legacy inventory names `development_image_ids` and `recorded_development` describe recorded historical use, not current training/validation assignments. Metadata capacity is not confirmation readiness. The saved matcher inspector checks the component contract and artifact hashes; it does not reproduce historical inference.
+
+The resource inspector additionally reports known `(source, encounter)` groups, multi-image/multi-identity groups, missing encounters and identities with at least two recorded encounters by recorded-exposure status. These counts use all raw provider rows before metadata-eligibility filtering; they are not eligible-learning counts, independent-sample counts, identity links or a proposed split. Absence of recorded exposure does not establish absence of historical access or checkpoint overlap.
 
 Real model loading, inference and training are user-local operations. Optional runtime dependencies are available through `uv sync --extra matcher`; installing them is not a model run. No learned-E training or identity experiment command exists until its specification is qualified. Do not use archived run scripts as current commands.
 
