@@ -146,10 +146,10 @@ _HTML = r'''<!doctype html>
     <p>Do not decide whether the animals are the same or different. No model suggestions are provided.</p>
     <p>View the supplied native RGB crops without enhancement. Use fit-to-window or inspect at native 100%.</p>
     <p><strong>Candidate rubric:</strong> The target is the lateral torso from shoulder to haunch; exclude the head, tail, and limbs.</p>
-    <p><strong>Flank visibility:</strong> YES means a lateral-torso patch can be located; NO means the admitted view clearly excludes or fully obscures the region; UNKNOWN means anatomy, occlusion, or truncation prevents deciding.</p>
-    <p><strong>Marking detail:</strong> YES means marking boundaries and local layout, or a clear absence of markings, can be assessed. NO means the located patch is unreadable. UNKNOWN means the region or detail cannot be resolved.</p>
-    <p><strong>Same side:</strong> Judge from visible anatomy, not facing direction alone or matching coat patterns.</p>
-    <p><strong>Common extent:</strong> YES requires overlapping anatomy on the same side and a written anatomical reason. Similar boxes or spots are insufficient. Opposite sides require NO.</p>
+    <p><strong>Flank visibility:</strong> YES means a lateral-torso patch can be located; even a small locatable patch counts. Judge marking detail and shared extent separately. NO means the admitted view clearly excludes or fully obscures the region; UNKNOWN means anatomy, occlusion, or truncation prevents deciding.</p>
+    <p><strong>Marking detail:</strong> YES means marking boundaries and local layout, or a clear absence of markings, can be assessed. NO means the located patch is unreadable. UNKNOWN means the region or detail cannot be resolved. Assess overexposure within the indicated patch; a bright area alone does not establish unreadability.</p>
+    <p><strong>Same side:</strong> Judge from visible anatomy, not facing direction alone or matching coat patterns. Use UNKNOWN when a frontal view leaves the side relation unresolved; NO requires visible support for opposite sides.</p>
+    <p><strong>Common extent:</strong> YES requires overlapping anatomy on the same side and a written anatomical reason identifying the visible portion in each image and their overlap. Similar boxes or spots are insufficient. Opposite sides require NO. A note about blur or exposure alone supplies no overlap basis.</p>
   </section>
   <section class="card" aria-label="Review progress">
     <p id="case-progress"></p>
@@ -592,6 +592,7 @@ function showCase(index) {
 
   const reasonLabel = element("label", "One reason or note for this case");
   const reason = document.createElement("textarea");
+  reason.placeholder = "For common extent YES: Image A covers ...; Image B covers ...; their visible anatomical overlap is ... . Describe detail limitations separately.";
   reason.value = state.reason;
   reason.addEventListener("input", () => {
     if (!state.prior_exposure || state.locked || firstExportPayload !== null) return;

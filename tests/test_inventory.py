@@ -14,6 +14,7 @@ from pferi.data.inventory import (
     _is_unknown,
     build_raw_identity_inventory,
     summarize_learning_capacity,
+    summarize_supervision_capacity,
 )
 
 
@@ -26,7 +27,7 @@ SPLIT_FIELDS = (
 
 def provider_row(image, identity, *, source="snpa", date="01-01-2026",
                  encounter="encounter-1", trap="trap-1", mask="raw mask text",
-                 split_closed="train"):
+                 pose="source pose", coat_pattern="spotted", split_closed="train"):
     return {
         "source": source,
         "date": date,
@@ -35,7 +36,8 @@ def provider_row(image, identity, *, source="snpa", date="01-01-2026",
         "path": f"CzechLynx/{source}/{identity}/{image}.jpg",
         "trap_id": trap,
         "mask": mask,
-        "pose": "source pose",
+        "pose": pose,
+        "coat_pattern": coat_pattern,
         "split-geo_aware": "train",
         "split-time_open": "UNKNOWN",
         "split-time_closed": split_closed,
@@ -165,6 +167,113 @@ def test_learning_capacity_groups_source_encounters_and_global_identities():
         },
     }
     assert json.dumps(result, default=str) == before
+
+
+def test_supervision_capacity_distinguishes_pose_states_and_preserves_rows():
+    canvas = json.dumps({"size": [5, 6], "counts": "not decoded"})
+    rows = [
+        provider_row("missing", "lynx_missing", pose="", mask=canvas, coat_pattern=""),
+        provider_row("empty", "lynx_empty", pose="{}", mask=canvas),
+        provider_row("malformed", "lynx_malformed", pose="{", mask=canvas),
+        provider_row("invalid", "lynx_invalid", pose='{"one": [1]}', mask=canvas),
+        provider_row(
+            "valid", "lynx_valid", pose='{"left": [1, 2], "right": [3.0, 4.0]}',
+            mask=canvas, source="foe_bohemia", coat_pattern="marbled",
+        ),
+    ]
+    before = [row.copy() for row in rows]
+
+    result = summarize_supervision_capacity(rows, recorded_identity_ids=set())
+
+    assert result["raw_image_count"] == 5
+    assert result["raw_identity_count"] == 5
+    assert result["mask"] == {
+        "nonblank_image_count": 5,
+        "declared_canvas_image_count": 5,
+        "nonblank_without_declared_canvas_image_count": 0,
+        "canvas_unavailable_image_count": 0,
+    }
+    assert result["pose"]["image_count_by_state"] == {
+        "missing": 1,
+        "empty_object": 1,
+        "malformed_json": 1,
+        "invalid_coordinate_structure": 1,
+        "nonempty_well_formed": 1,
+    }
+    assert result["pose"]["raw_key_name_count"] == 3
+    assert result["pose"]["raw_key_frequency_by_name"] == {
+        "left": 1, "one": 1, "right": 1,
+    }
+    assert result["pose"]["dictionary_key_count_image_counts"] == {"0": 1, "1": 1, "2": 1}
+    assert result["pose"]["finite_2d_numeric_point_count"] == 2
+    assert result["coat_pattern"] == {
+        "raw_category_image_counts": {"marbled": 1, "spotted": 3},
+        "missing_image_count": 1,
+    }
+    assert rows == before
+
+
+def test_supervision_capacity_counts_only_finite_non_boolean_points_and_declared_canvas():
+    canvas = json.dumps({"size": [5, 5], "counts": "not decoded"})
+    rows = [
+        provider_row("inside", "lynx_inside", pose='{"a": [0, 0], "b": [4, 4]}', mask=canvas),
+        provider_row("outside", "lynx_outside", pose='{"a": [5, 4], "b": [-1, 0]}', mask=canvas),
+        provider_row("unknown_canvas", "lynx_unknown", pose='{"a": [10, 10]}', mask="not RLE JSON"),
+        provider_row(
+            "invalid", "lynx_invalid",
+            pose='{"good": [1, 2], "bool": [true, 2], "nan": [NaN, 1], '
+                 '"short": [2], "string": ["1", 1]}',
+            mask=canvas,
+        ),
+    ]
+
+    result = summarize_supervision_capacity(rows, recorded_identity_ids=set())
+
+    assert result["mask"]["nonblank_image_count"] == 4
+    assert result["mask"]["declared_canvas_image_count"] == 3
+    assert result["mask"]["nonblank_without_declared_canvas_image_count"] == 1
+    assert result["pose"]["image_count_by_state"]["invalid_coordinate_structure"] == 1
+    assert result["pose"]["finite_2d_numeric_point_count"] == 6
+    assert result["pose"]["image_count_with_finite_points"] == 4
+    assert result["pose"]["outside_declared_canvas_point_count"] == 2
+    assert result["pose"]["outside_declared_canvas_image_count"] == 1
+    assert result["pose"]["unknown_canvas_point_count"] == 1
+    assert result["pose"]["unknown_canvas_image_count"] == 1
+
+
+def test_supervision_capacity_groups_raw_counts_by_recorded_identity():
+    rows = [
+        provider_row("exposed_a", "lynx_exposed_a", pose='{"nose": [1, 2]}'),
+        provider_row("exposed_b", "lynx_exposed_a", pose=""),
+        provider_row("exposed_c", "lynx_exposed_b", pose="{}"),
+        provider_row("other_a", "lynx_other_a", pose=""),
+        provider_row("other_b", "lynx_other_b", pose="{}"),
+    ]
+
+    result = summarize_supervision_capacity(
+        rows, recorded_identity_ids={"lynx_exposed_a", "lynx_exposed_b"}
+    )
+
+    assert result["by_recorded_exposure"] == {
+        "recorded_exposure": {
+            "raw_image_count": 3,
+            "raw_identity_count": 2,
+            "nonblank_pose_image_count": 2,
+            "nonblank_pose_identity_count": 2,
+        },
+        "other_raw": {
+            "raw_image_count": 2,
+            "raw_identity_count": 2,
+            "nonblank_pose_image_count": 1,
+            "nonblank_pose_identity_count": 1,
+        },
+    }
+    assert result["by_source"]["snpa"] == {
+        "raw_image_count": 5,
+        "raw_identity_count": 4,
+        "nonblank_pose_image_count": 3,
+        "nonblank_pose_identity_count": 3,
+    }
 
 
 def _write_cli_fixture(tmp_path, *, exposure_individual_ids=None):
@@ -314,6 +423,61 @@ def test_readonly_cli_reports_capacity_and_rejects_exposure_binding_mismatch(tmp
     assert _snapshot_tree(tmp_path) == before_failure
 
 
+def test_supervision_cli_prints_a_readonly_json_audit_and_rejects_learning_bundle(tmp_path):
+    config, _ = _write_cli_fixture(tmp_path)
+    learning = _write_learning_fixture(tmp_path)
+    before = _snapshot_tree(tmp_path)
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(ROOT / "src")
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    command = [sys.executable, str(SCRIPT), "--config", str(config), "--supervision"]
+
+    completed = subprocess.run(
+        command, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    audit = json.loads(completed.stdout)
+    assert audit["schema_version"] == "pferi.supervision_capacity.1"
+    assert audit["method_version"] == "pferi.raw_annotation_capacity.1"
+    assert audit["status"] == "METADATA_ONLY_NOT_QUALIFIED"
+    assert audit["git_commit"]
+    from pferi.data.core import sha256_file
+
+    assert audit["implementation_sha256"] == {
+        relative: sha256_file(ROOT / relative)
+        for relative in (
+            "scripts/inspect_resources.py", "src/pferi/data/inventory.py",
+            "src/pferi/data/core.py",
+        )
+    }
+    assert audit["generated_at_utc"].endswith("Z")
+    assert set(audit["inputs"]) == {"resources_config", "metadata_csv", "recorded_exposure"}
+    assert all(len(item["sha256"]) == 64 for item in audit["inputs"].values())
+    assert audit["capacity"]["raw_image_count"] == 2
+    assert audit["capacity"]["raw_identity_count"] == 2
+    assert audit["capacity"]["by_recorded_exposure"]["recorded_exposure"] == {
+        "raw_image_count": 1,
+        "raw_identity_count": 1,
+        "nonblank_pose_image_count": 1,
+        "nonblank_pose_identity_count": 1,
+    }
+    assert "CzechLynx raw identity inventory" not in completed.stdout
+    assert "individual_id" not in completed.stdout
+    assert _snapshot_tree(tmp_path) == before
+
+    ambiguous = subprocess.run(
+        [
+            sys.executable, str(SCRIPT), "--config", str(config),
+            "--learning-bundle", str(learning), "--supervision",
+        ],
+        cwd=tmp_path, env=environment, capture_output=True, text=True, check=False,
+    )
+    assert ambiguous.returncode == 2
+    assert "not allowed with argument" in ambiguous.stderr
+    assert _snapshot_tree(tmp_path) == before
+
+
 def test_resource_inspection_does_not_run_models_or_persist_outputs(tmp_path, monkeypatch):
     from pferi import io, matcher
     from pferi.data import core
@@ -334,6 +498,7 @@ def test_resource_inspection_does_not_run_models_or_persist_outputs(tmp_path, mo
 
     inspector = runpy.run_path(str(SCRIPT), run_name="inspect_resources")
     inspector["inspect_resources"](config)
+    inspector["inspect_resources"](config, supervision=True)
     learning = _write_learning_fixture(tmp_path)
     before = _snapshot_tree(tmp_path)
     inspector["inspect_resources"](config, learning_bundle=learning)

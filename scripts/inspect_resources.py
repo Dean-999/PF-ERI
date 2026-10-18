@@ -5,14 +5,17 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
-from pferi.data.core import image_id, load_config, source_path
+from pferi.data.core import image_id, load_config, sha256_file, source_path
 from pferi.data.evidence import load_learning_bundle, summarize_learning_bundle
 from pferi.data.inventory import (
     _is_unknown,
     build_raw_identity_inventory,
     summarize_learning_capacity,
+    summarize_supervision_capacity,
 )
 
 
@@ -46,7 +49,14 @@ def _exposure_ids(path: Path) -> tuple[set[str], set[str], dict]:
     return ids["image_ids"], ids["individual_ids"], record
 
 
-def inspect_resources(config_path: Path, *, learning_bundle: Path | None = None) -> None:
+def inspect_resources(
+    config_path: Path,
+    *,
+    learning_bundle: Path | None = None,
+    supervision: bool = False,
+) -> None:
+    if supervision and learning_bundle is not None:
+        raise ValueError("--supervision cannot be combined with --learning-bundle")
     repository_root = Path(__file__).resolve().parents[1]
     config = load_config(config_path)
     paths = config.get("paths")
@@ -93,6 +103,44 @@ def inspect_resources(config_path: Path, *, learning_bundle: Path | None = None)
             "exposure individual_ids do not agree with the image-to-identity mapping "
             f"(missing={missing}, extra={extra})"
         )
+
+    if supervision:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repository_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        audit = {
+            "schema_version": "pferi.supervision_capacity.1",
+            "method_version": "pferi.raw_annotation_capacity.1",
+            "status": "METADATA_ONLY_NOT_QUALIFIED",
+            "generated_at_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
+                "+00:00", "Z"
+            ),
+            "git_commit": commit,
+            "implementation_sha256": {
+                relative: sha256_file(repository_root / relative)
+                for relative in (
+                    "scripts/inspect_resources.py", "src/pferi/data/inventory.py",
+                    "src/pferi/data/core.py",
+                )
+            },
+            "inputs": {
+                name: {"path": str(path.resolve()), "sha256": sha256_file(path)}
+                for name, path in (
+                    ("resources_config", config_path),
+                    ("metadata_csv", metadata_path),
+                    ("recorded_exposure", exposure_path),
+                )
+            },
+            "capacity": summarize_supervision_capacity(
+                provider_rows, recorded_identity_ids=exposure_individual_ids
+            ),
+        }
+        print(json.dumps(audit, indent=2, sort_keys=True))
+        return
 
     summary = inventory["summary"]
     remaining_images = summary["raw_image_count"] - len(exposure_image_ids)
@@ -179,12 +227,20 @@ def main(argv: list[str] | None = None) -> int:
         default=repository_root / "configs" / "resources.yaml",
         help="resource configuration (default: configs/resources.yaml)",
     )
-    parser.add_argument(
+    output_mode = parser.add_mutually_exclusive_group()
+    output_mode.add_argument(
         "--learning-bundle", type=Path,
         help="validate a supplied private learning JSON bundle without writing or selecting roles",
     )
+    output_mode.add_argument(
+        "--supervision",
+        action="store_true",
+        help="print a metadata-only supervision-capacity JSON audit",
+    )
     args = parser.parse_args(argv)
-    inspect_resources(args.config, learning_bundle=args.learning_bundle)
+    inspect_resources(
+        args.config, learning_bundle=args.learning_bundle, supervision=args.supervision
+    )
     return 0
 
 
