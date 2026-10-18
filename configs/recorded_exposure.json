@@ -2,7 +2,7 @@
   "checkpoint_overlap": "UNKNOWN",
   "counts": {
     "recorded_identities": 293,
-    "recorded_images": 1027
+    "recorded_images": 1034
   },
   "historical_access": "UNKNOWN",
   "image_ids": [
@@ -1032,7 +1032,14 @@
     "39649_lynx_115",
     "39652_lynx_022",
     "39653_lynx_022",
-    "39654_lynx_022"
+    "39654_lynx_022",
+    "06929_lynx_282",
+    "18163_lynx_120",
+    "22198_lynx_106",
+    "23668_lynx_133",
+    "24414_lynx_133",
+    "32033_lynx_119",
+    "38365_lynx_092"
   ],
   "individual_ids": [
     "lynx_000",
@@ -1333,6 +1340,7 @@
   "schema_version": "pferi.recorded_exposure.1",
   "sources": [
     "local_data/history/outputs/m3/raw_identity_inventory/result.json",
-    "local_data/history/outputs/m3/identity_comparison_runs/run_raw_fixed/input.json"
+    "local_data/history/outputs/m3/identity_comparison_runs/run_raw_fixed/input.json",
+    "local_data/learning/qualification/private/learning.json"
   ]
 }

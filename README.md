@@ -45,6 +45,8 @@ To validate an explicitly supplied private bundle, run `.venv/bin/python scripts
 
 ### Small independent qualification review
 
+The local preparation is available at `local_data/learning/qualification/`, generated from commit `9f507b2`. Both packets contain six cases, with 12 native crops verified and no preparation failures. The nine assigned identities are DEVELOPMENT for qualification only. All six evidence references remain MISSING until independent answers are collected and qualified; no training/evaluation partition or scientific result has been established. The active exposure ledger records the selected images while the preparation retains its original selection snapshot.
+
 ```sh
 .venv/bin/python scripts/prepare_review.py prepare
 .venv/bin/python scripts/prepare_review.py inspect local_data/learning/qualification
