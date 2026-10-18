@@ -37,7 +37,7 @@ uv sync --extra test
 .venv/bin/python -m pytest -q
 ```
 
-The inspectors read metadata or saved component artifacts; they do not load models, edit labels or select a cohort. The resource inspector preserves source row order and checks recorded image-to-identity bindings. Metadata capacity is not confirmation readiness. The saved matcher inspector checks the component contract and artifact hashes; it does not reproduce historical inference.
+The inspectors read metadata or saved component artifacts; they do not load models, edit labels or select a cohort. The resource inspector preserves source row order and checks recorded image-to-identity bindings. Its legacy inventory names `development_image_ids` and `recorded_development` describe recorded historical use, not current training/validation assignments. Metadata capacity is not confirmation readiness. The saved matcher inspector checks the component contract and artifact hashes; it does not reproduce historical inference.
 
 Real model loading, inference and training are user-local operations. Optional runtime dependencies are available through `uv sync --extra matcher`; installing them is not a model run. No learned-E training or identity experiment command exists until its specification is qualified. Do not use archived run scripts as current commands.
 

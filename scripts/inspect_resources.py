@@ -66,11 +66,12 @@ def inspect_resources(config_path: Path) -> None:
         if (image_root / relative_path).is_file():
             available_image_ids.add(image_id(relative_path))
 
-    development_image_ids, recorded_individual_ids, exposure = _exposure_ids(exposure_path)
+    exposure_image_ids, exposure_individual_ids, exposure_record = _exposure_ids(exposure_path)
     inventory = build_raw_identity_inventory(
         provider_rows,
         available_image_ids=available_image_ids,
-        development_image_ids=development_image_ids,
+        # This legacy inventory argument records historical exposure, not a future split.
+        development_image_ids=exposure_image_ids,
         legacy_flagged_identity_ids=set(),
         metadata_assigned_identity_ids=set(),
     )
@@ -78,26 +79,26 @@ def inspect_resources(config_path: Path) -> None:
         row["image_id"]: row["individual_id"] for row in inventory["images"]
     }
     mapped_exposure_individual_ids = {
-        identity_by_image[image] for image in development_image_ids
+        identity_by_image[image] for image in exposure_image_ids
     }
-    if mapped_exposure_individual_ids != recorded_individual_ids:
-        missing = sorted(mapped_exposure_individual_ids - recorded_individual_ids)
-        extra = sorted(recorded_individual_ids - mapped_exposure_individual_ids)
+    if mapped_exposure_individual_ids != exposure_individual_ids:
+        missing = sorted(mapped_exposure_individual_ids - exposure_individual_ids)
+        extra = sorted(exposure_individual_ids - mapped_exposure_individual_ids)
         raise ValueError(
             "exposure individual_ids do not agree with the image-to-identity mapping "
             f"(missing={missing}, extra={extra})"
         )
 
     summary = inventory["summary"]
-    remaining_images = summary["raw_image_count"] - len(development_image_ids)
-    remaining_identities = summary["raw_identity_count"] - len(recorded_individual_ids)
+    remaining_images = summary["raw_image_count"] - len(exposure_image_ids)
+    remaining_identities = summary["raw_identity_count"] - len(exposure_individual_ids)
     unexposed_eligible_images = sum(
-        row["metadata_eligible"] and row["individual_id"] not in recorded_individual_ids
+        row["metadata_eligible"] and row["individual_id"] not in exposure_individual_ids
         for row in inventory["images"]
     )
     unexposed_eligible_identities = sum(
         identity["metadata_eligible_image_count"] > 0
-        and identity["individual_id"] not in recorded_individual_ids
+        and identity["individual_id"] not in exposure_individual_ids
         for identity in inventory["identities"]
     )
 
@@ -107,10 +108,10 @@ def inspect_resources(config_path: Path) -> None:
         f"available_files={len(available_image_ids)}"
     )
     print(
-        f"Recorded exposure: images={len(development_image_ids)}, "
-        f"identities={len(recorded_individual_ids)}, "
-        f"historical_access={exposure['historical_access']}, "
-        f"checkpoint_overlap={exposure['checkpoint_overlap']}"
+        f"Recorded exposure: images={len(exposure_image_ids)}, "
+        f"identities={len(exposure_individual_ids)}, "
+        f"historical_access={exposure_record['historical_access']}, "
+        f"checkpoint_overlap={exposure_record['checkpoint_overlap']}"
     )
     print(
         f"Outside recorded exposure: image_ids={remaining_images}, "
