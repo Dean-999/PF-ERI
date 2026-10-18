@@ -4,12 +4,18 @@
 
 ## Goal and outputs
 
+Develop and validate a learnable two-image evidence model that enables an identity-recognition system to make more reliable identity decisions from the visual evidence available in each photograph pair while controlling false merges and false splits.
+
 With equal visual inputs and explicitly accounted supervision and computation, does a grounded pair-level evidence assessment improve identity-decision coverage at declared false-merge and false-split constraints beyond quality, confidence, and learned risk selection? Initially hold MiewID fixed to isolate the evidence module. Training a model is a means of testing this question, not sufficient evidence of a contribution.
+
+Answer three questions separately: can E learn the visibility, readable detail and correspondence of relevant regions; do those predictions improve final identity decisions; and does the improvement justify the additional annotation and computational costs?
 
 Keep two outputs separate:
 
-- Evidence state: usable, unusable, or `UNKNOWN`, with the actual evidence and failure reason.
-- Identity conclusion: same, different, or abstain. Accepted pairs retain the fixed matcher's decision.
+- Evidence result: the assessed channel, regions in both images, detail readability for each image, anatomical-extent correspondence, and usable, unusable, or `UNKNOWN` state with its reason.
+- Identity result: same, different, or abstain, with the matcher score and acceptance status. Accepted pairs retain the fixed matcher's decision.
+
+Corrupt inputs and model execution failures are recorded separately from evidence states and identity abstentions. Usable evidence can support either a same- or a different-individual decision; insufficient evidence in one local channel does not exclude other identity evidence in the photographs.
 
 Comparable markings can belong to different individuals. Insufficient evidence does not establish different identity. Low similarity between opposite sides does not establish different identity. Same-side mid-flank markings are one candidate evidence channel, not the project's entire definition. Training was outside the closed first comparison; prospective module learning is conditional on the development gates below. Catalog-level novelty, ecological density, cross-species performance and automatic adoption remain outside this first method-development scope.
 
@@ -29,6 +35,8 @@ The development objective is to build and evaluate a trainable two-image evidenc
 | R6 — Reproducible research package | Reuse the canonical code, data-role records, configuration, trained checkpoint and saved per-pair predictions to regenerate the reported comparison. README describes execution and scope; this PRD owns the protocol; the canonical M3 result record owns observations, failures and conclusions. Preserve all closed artifacts and identify the implementation/data/model state used for the learned experiment. |
 
 Numerical error limits, minimum useful coverage gain, class-coverage requirements, uncertainty level, evidence-validity acceptance criteria and annotation/compute budgets must be explicitly justified and frozen at the relevant development gate, before the evaluation they govern. They are not yet established; no arbitrary accuracy target or convenient pair count substitutes for them. Development completion is not a declaration of scientific superiority. The intended positive result is a measurable gain over the learned-risk policy that survives the declared controls and costs, not merely a trained checkpoint, a higher accuracy on accepted cases, or zero observed errors after rejecting almost everything.
+
+Scientific success requires PF-ERI, on the locked evaluation data, to satisfy both prespecified error constraints and accept more valid identity decisions than the primary learned-risk baseline, with a gain meeting the prespecified minimum practical improvement. This claim additionally requires independently evaluated evidence predictions, a model/policy/threshold freeze before testing, evaluation of both true identity classes, supervision and computation cost accounting, and uncertainty analysis that respects shared identities and acquisition dependencies. Attribution to the explicit evidence mechanism requires the matched controls and ablations specified below.
 
 If a qualified locked comparison has sufficient precision to rule out the prespecified useful gain, the scientific result is a bounded negative finding for that learned method. An imprecise failure to demonstrate benefit remains inconclusive. If references or evaluation capacity are inadequate, the result is feasibility-limited/inconclusive, not a completed model-utility validation. If only human evidence helps, report an assisted diagnostic rather than automatic-model success. Broader species, new-source transfer, catalog novelty, linked bilateral association and field deployment remain later claims with their own evidence requirements; they are not promises of this first deliverable. The project does not aim to force a same/different answer for every pair.
 
