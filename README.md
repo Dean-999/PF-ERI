@@ -14,7 +14,7 @@ The [project-wide PRD](prd/pferi.md) defines the overall goals and acceptance cr
 
 | Deliverable | Current state |
 |---|---|
-| R1 — Task, data and supervision | Metadata acquisition capacity and a draft lateral-coat rubric available; evidence references, assessors, diagnostic budget and data roles not yet qualified. |
+| R1 — Task, data and supervision | First six-pair familiarization closed with REPAIR_REQUIRED; instructions, evidence references, assessors, diagnostic budget and data roles not yet qualified. |
 | R2 — Trained evidence model E | Not started; no trained PF-ERI evidence checkpoint. |
 | R3 — Working M + E + policy system | Fixed matcher component available; E and learned acceptance policy absent. |
 | R4 — Fair locked comparison | Prospective requirements defined; execution protocol and numerical targets not frozen. |
@@ -45,7 +45,7 @@ To validate an explicitly supplied private bundle, run `.venv/bin/python scripts
 
 ### Small independent qualification review
 
-The local preparation is available at `local_data/learning/qualification/`, generated from commit `9f507b2`. Both packets contain six cases, with 12 native crops verified and no preparation failures. The nine assigned identities are DEVELOPMENT for qualification only. Both returned original exports are bound in `private/collected/collection.json`; each contains six COMPLETE judgments. Independent completion without pre-export discussion or private-reference access was confirmed by the user. All six evidence references remain UNADJUDICATED, with no automatic training targets. Definition/rationale clarification is pending; no training/evaluation partition or scientific utility result has been established. The active exposure ledger records the selected images while the preparation retains its original selection snapshot.
+The local preparation is available at `local_data/learning/qualification/`, generated from commit `9f507b2`. Both packets contain six cases, with 12 native crops verified and no preparation failures. The nine assigned identities are DEVELOPMENT for qualification only. Both returned original exports are bound in `private/collected/collection.json`; each contains six COMPLETE judgments. Independent completion without pre-export discussion or private-reference access was confirmed by the user. All six evidence references remain UNADJUDICATED, with no automatic training targets. The bounded clarification is saved separately in `private/collected/clarification.json`. The [six-pair exercise closed with REPAIR_REQUIRED](results/002_m3_pair_benchmark.md#first-six-pair-familiarization-exercise); instruction repair and supervision-source feasibility precede any further photograph review. No training/evaluation partition or scientific utility result has been established. The active exposure ledger records the selected images while the preparation retains its original selection snapshot.
 
 ```sh
 .venv/bin/python scripts/prepare_review.py prepare
@@ -53,7 +53,7 @@ The local preparation is available at `local_data/learning/qualification/`, gene
 .venv/bin/python scripts/prepare_review.py record-exposure local_data/learning/qualification
 ```
 
-Preparation uses the [frozen six-pair recipe](prd/pferi.md#first-qualification-exercise), source masks and exact native RGB crops, without model execution. It refuses to overwrite existing output. Inspection verifies source/crop parity and artifact bindings; explicit exposure registration preserves the preparation's selection snapshot. These checks do not qualify evidence references.
+These commands document preparation of the completed exercise. Use `inspect` and `summarize` for read-only verification; preserve its packets and answers rather than reopening it to replace responses. Preparation uses the [frozen six-pair recipe](prd/pferi.md#first-qualification-exercise), source masks and exact native RGB crops, without model execution. It refuses to overwrite existing output. Inspection verifies source/crop parity and artifact bindings; explicit exposure registration preserves the preparation's selection snapshot. These checks do not qualify evidence references.
 
 Give `local_data/learning/qualification/assessor_a.zip` to one assessor and `assessor_b.zip` to the other. Each assessor extracts their own ZIP and opens its `index.html` locally; no server or installation is required. Share only these packets, never `private/` or the learning bundle. Review independently, stop at six cases or 30 minutes (earlier is allowed), and add a short note to any started unfinished case. Download once before closing: there is no autosave, and the first download freezes the session. Keep the original JSON unchanged; re-downloads contain identical answers. Do not reload/restart or discuss cases before both original exports have been saved.
 
