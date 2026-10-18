@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.DS_Store
+.pytest_cache/
+*.egg-info/
+/local_data/
+/outputs/
+/graphify-out/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx

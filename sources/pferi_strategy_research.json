@@ -1,0 +1,428 @@
+{
+  "search_id": "search_edc4af1b48de97b1fdc7cb6f2c7dd7d3",
+  "session_id": "session_edc4af1b48de97b1fdc7cb6f2c7dd7d3",
+  "status": "ok",
+  "results": [
+    {
+      "url": "https://www.nature.com/articles/s41598-026-54115-w",
+      "title": "An accurate, efficient, and accessible AI-powered solution for wildlife re-identification in conservation | Scientific Reports",
+      "publish_date": "2026-05-30",
+      "excerpts": [
+        "_csrf=YNQSm958GTd8kws2dwwB4f24qZDUlw_u)\n\nView saved research\n\n* 1473 Accesses\n* 1 Altmetric\n* Metrics details\n\nWe are providing an unedited version of this manuscript to give early access to its\nfindings. Before final publication, the manuscript will undergo further editing. Please note\nthere may be errors present which affect the content, and all legal disclaimers apply.\n\n### Subjects\n\n* Biodiversity\n* Conservation biology\n* Ecology\n\n## Abstract\n\nAccurate wildlife re-identification is critical for a wide range of ecological studies, including density estimation via capture–recapture, demographic analyses, and behavioral research. We pr esent GIRAFFE (Generalized Image-based Re-identification using AI for Fauna Feature Extraction), a system for automated re-identification of giraffes with extensibility to other species. Our approach uses local feature matching to identify known individuals and partition unknown individuals for label annotation at scale."
+      ]
+    },
+    {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7725303/",
+      "title": "Can post-capture photographic identification as a wildlife ...",
+      "publish_date": null,
+      "excerpts": [
+        "by MD Jones · 2020 · Cited by 9 — This project aims to evaluate the impact of observer error on individual identification. Observers of varying expertise, will distinguish between King Cobra"
+      ]
+    },
+    {
+      "url": "https://arxiv.org/html/2210.13905v5",
+      "title": "Confidence-Calibrated Face and Kinship Verification",
+      "publish_date": null,
+      "excerpts": [
+        "We contend that the reliability is also a key measure for evaluating the performance of these verification algorithms, and it becomes even more crucial for those verification systems deployed in high-risk scenarios. In this paper, we focus on modeling confidence estimation and calibration for face and kinship verification.\n\nAccurate confidence estimation for face and kinship verification often presents a challenge. One reason for this can be the absence of labels that describe sample (pairs) uncertainty in most face or kinship verification datasets. To address this issue, existing methods employ quality networks  [3 , 4 ] or uncertainty estimation  [5 , 6 ] to assist the decision-making. However, these approaches are more concerned with the quality of individual face images rather than the verification tasks. Additionally, modern neural networks tend to be over- or under-confident in their predictions.\n\n...\n\nFurthermore, we integrate the proposed confidence measure and confidence calibration methods with uncertainty estimation, which allows the confidence score to take into account both image quality and the verification process, providing a more reliable reference for decisions.\n\nRefer to caption Fig. 1: The pipeline of our proposed confidence-calibrated face and kinship verification. Different from previous methods, our method gives well-calibrated confidence estimation on the prediction, by introducing a simple confidence measure and a flexible calibrator that can be directly applied to most existing face and kinship verification models without modifications. In addition, an uncertainty estimator can be optionally introduced to obtain a confidence score with uncertainty estimation, allowing for the assessment of the verification system’s reliability and trustworthiness in the presence of data noise.\nThe pipeline of our confidence-calibrated face and kinship verification is illustrated in Fig. 1 . The main contributions of this work can be outlined below:\n\n* •\n  \n  We introduce a new confidence measure for probabilistic face and kinship verification, allowing any off-the-shelf verification models to efficiently estimate the prediction confidence.\n* •\n  \n  We develop a confidence-calibrated algorithm via angle scaling, which can be directly applied to existing face and kinship verification models without model modifications. To the best of our knowledge, this is the first general confidence-calibrated solution to face and kinship verification in a modern context.\n* •\n  \n  We propose a method for estimating uncertainty in calibrated confidence to boost the reliability and trustworthiness of verification systems in the presence of noisy data.\n* •\n\n...\n\nPFE  [5 ] marked the initiation of integrating data uncertainty estimation into face recognition, achieving this by treating face embedding as a probabilistic embedding and determining the likelihood of a face pair belonging to the same identity. SER-FIQ  [6 ] capitalized on the Bayesian approximation of model uncertainty using dropout as a mechanism to gauge image quality. Building on this, Xie et al.  [4 ] and Liu et al.  [3 ] put forth a method that involved training either an independent network or an auxiliary network branch to derive the quality scores of the images. The study represented in  [48 ] introduced a learning scheme for the relative uncertainty of a face pair via an extra network branch, with the obtained uncertainty acting as a weight to combine features from two distinct labels. Moreover, there have been concerted efforts to embed uncertainty analysis into face representation learning  [49 , 50 ] .\n\n...\n\nDue to our proposed confidence measure and confidence calibration methods operating at the similarity score level, they do not refer to information about image quality. For instance, in a scenario where two images are markedly blurry, thereby lacking sufficient facial information, the system may still yield high prediction confidence for these images due to elevated similarity scores. This occurrence may introduce potential risks to decision-making systems. To address this issue, we integrate uncertainty estimation into our confidence measure and confidence calibration methods. This enables the integration of image quality estimation into prediction confidence while simultaneously maintaining the calibration of confidence.\n\nWe follow the approach of  [5 ] , employing probabilistic face embedding instead of point embedding.\n\n...\n\nThe center $\\mu_{c}$ is obtained through the deterministic feature embedding following Eq. ( 4 ), which reflects the confidence of the verification process itself. And the variance $\\sigma_{c}^{2}$ reflects the influence of the image quality on the prediction confidence. Image pairs of inferior quality exhibit a larger variance $\\sigma_{c}^{2}$ , while image pairs of superior quality demonstrate a smaller variance $\\sigma_{c}^{2}$ .\n\nIntuitively, we can use $\\tilde{\\mathcal{C}}=\\mu_{c}-\\sigma_{c}$ as a substitute for $\\mu_{c}$ to introduce uncertainty estimation in prediction confidence, which takes into account both image quality and the image similarity. However,"
+      ]
+    },
+    {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13043752",
+      "title": "\n            CzechLynx: A Dataset for Individual Identification and Pose Estimation of the Eurasian Lynx - PMC\n        ",
+      "publish_date": "2024-02-26",
+      "excerpts": [
+        "For individual identification and instance segmentation, the same set of images with clearly visible coat patterns, for which human experts confirm the identity, is provided. Each image is paired with an identity label and a pixel-level mask outlining the lynx body, which enables the training of segmentation models while providing suitable input for re-identification. The pose estimation part is a subset of the identification/segmentation images and is smaller due to the labor-intensive annotation process. Images are selected to cover a broad range of viewpoints and behaviors and also include challenging samples with rare poses, partial occlusions, and low-visibility conditions.\n\n#### Individual identification\n\nThis subset contains all real images for which individual identity can be reliably determined, together with a large synthetic complement.\n\n...\n\nAll masks are provided in COCO format using run-length encoding (RLE) and are spatially aligned with their corresponding images.\n\n#### Animal pose\n\nThe pose-estimation subset consists of around 5k real and a large set of synthetically generated images, each annotated with up to 20 keypoints per individual (only visible keypoints are provided). The real images primarily capture side-view walking postures, reflecting the natural bias of camera trap data. Only images with a single visible individual are included, and annotations are provided in a standardized COCO format.\n\n### Predefined Splits\n\nTo support robust evaluation under real-world constraints, the CzechLynx dataset ²² is partitioned into three distinct data splits: one geo-aware and two time-aware. Each split is designed to test model generalization across spatial or temporal domains and is provided with a clear training-test split that reflects practical conservation and ecological monitoring scenarios.\n\n...\n\nThe split, therefore, evaluates a model’s ability to generalize across temporal variation and population drift. The split was done using a clean time-cutoff strategy to prevent data leakage, ensuring that no images from neighboring seasons appear in both training and test sets.\n\n#### Geo-aware split\n\nThis split is designed to evaluate spatial generalization. Training data come from _The Western Carpathians_ , while the test data comes from geographically distinct _southwest Bohemia_ . The individuals in the training and test sets are completely disjoint, ensuring that no data leakage occurs. This setup reflects an ecological scenario where re-identification models will be deployed in a new area without locally labeled data, which tests generalization and transferability to different populations of the same species, but observed in other regions.\n\n## Technical Validation\n\nTo ensure the technical quality of the [CzechLynx\ndataset](https://doi.org/10.5281/zenodo.17592004) ²² , we performed a series of validation steps focused on the consistency, accuracy, and usefulness of the data for both computer vision and ecological research.\n\n### Annotation Quality Control\n\nThe dataset was annotated using standard tools such as CVAT. To reduce labeling errors, a dual-pass validation strategy was used. First, annotations were created or verified by trained annotators. Then, a second round of validation was performed by a separate team to ensure consistency in identity assignment, keypoint placement, and segmentation masks.\n\n### Data Consistency and Identity Validation\n\nThe subset for individual identification includes only images where individual identity could be confirmed by at least two independent observers, based on distinct coat patterns on limbs and flanks. Any ambiguous cases were excluded. This process ensured a high level of reliability in the identity labels across the dataset.\n\n### Synthetic Data Comparison"
+      ]
+    },
+    {
+      "url": "https://arxiv.org/html/2506.04931v1",
+      "title": "CzechLynx: A Dataset for Individual Identification and Pose Estimation of the Eurasian Lynx",
+      "publish_date": null,
+      "excerpts": [
+        "The folder structure is task-specific, with separate directories for real and synthetic data, further divided by task (e.g., pose/, reid/, segmentation/) and corresponding annotations.\nTo allow standardized development and evaluation for all use-cases, i.e., instance segmentation, animal re-identification and pose estimation, we provide multiple sub-datasets and appropriate training / validation / test splits. All are described in detail below. The dataset is available on [Kaggle](https://kaggle.com/datasets/18c74c4c3b0687891f0ae10673af68a3adef3d5a478bfc336aa75b7eb3a4e6a9) .\n\nMetadata: Additional metadata are provided for a vast majority of images in the CzechLynx dataset and contain info about the origin of the data, temporal context (e.g., observation date, relative age since first sighting, and encounter sequence), spatial context (e.g., 10 $\\times$ 10 km grid-cell code, location and trap identifiers, and GPS coordinates), phenotypic annotation, and dataset partitioning flags\n(i.e., geo-aware, time-open, and time-closed splits). These annotations support flexible filtering and grouping by identity, time, space, and experimental split, thereby enabling reproducible, domain-aware evaluation of re-identification, pose estimation, and segmentation models. See Table 5 for a detailed description of all metadata fields.\n\n|Source |\\# Images |\\# Observations |\\# Individuals |Localities |\\# Period |\n| --- | --- | --- | --- | --- | --- |\n|FoE CZ – The Western Carpathians |17,689 |5,262 |69 |347 |2009–2024 |\n|FoE CZ – Southwest Bohemia |6,442 |3,374 |82 |74 |2015–2023 |\n|Šumava National Park |13,309 |9,296 |106 |322 |2016–2024 |\n|Total |37,440 |17,932 |219 |743 |2009–2024 |\n\nTable 4: Summary of data from individual sources. The FoE CZ – Southwest Bohemia and Šumava National Park datasets overlap, resulting in 38 shared individual identities. |Metadata |Description |\n| --- | --- |\n|Source |The provider of the data.\n\n...\n\n|Trap ID |Unique identification of camera trap. |\n|Geo-aware split |Train / test split. The images from one location belong exclusively to either. |\n|Split Time-open |Train / test split. The individuals unseen in the train split are included in the test split. |\n|Split Time-closed |Train / test split. All individuals in the test split are included in the train split. |\n|Latitude, Longitude |WGS84 coordinates representing the center of the 10 $\\times$ 10 km grid cell where the observation occurred. |\n\nTable 5: Metadata fields and their definitions . For almost all images in the CzechLynx dataset, we include info about provenance, identity, temporal context, spatial context, phenotypic annotation, and dataset-split assignment.\n\n### 3\\.1 Task-specific subsets\n\nThe CzechLynx dataset is organized into three subsets specifically tailored for (i) individual re-identification, (ii) animal pose estimation, and (iii) instance segmentation.\nEach subset is based on a different set of data; however, they largely overlap.\nThe instance segmentation set includes the majority of data, where each image is paired with a pixel-level mask outlining the lynx’s body, enabling the training of segmentation models.\nFor re-identification, we include only images in which individual coat patterns are clearly visible and where human experts have confirmed identities.\nThe pose estimation subset is slightly smaller due to the labor-intensive annotation process, but also includes challenging samples with unknown identities, such as rare poses, occlusions, and low-visibility conditions.\nWhere appropriate, the image data are accompanied by metadata, such as location, time of observation, viewpoint, and identity, to support model development and evaluation across various ecological scenarios.\n\n...\n\n|Time-aware-closed |28,631 |8,809 |219 |213 |699 |497 |\n\nTable 6: Number of identities and images in three provided splits; two time-aware and one geo-aware.\n\n## 4 Technical Validation\n\nTo ensure the technical quality of the CzechLynx dataset, we performed a series of validation steps focused on the consistency, accuracy, and usefulness of the data for both computer vision and ecological research.\n\nAnnotation Quality Control. The dataset was annotated using standard tools such as CVAT. To reduce labeling errors, a dual-pass validation strategy was used. First, annotations were created or verified by trained annotators. Then, a second round of validation was performed by a separate team to ensure consistency in identity assignment, keypoint placement, and segmentation masks.\n\nData Consistency and Identity Validation."
+      ]
+    },
+    {
+      "url": "https://arxiv.org/abs/2506.04931",
+      "title": "[2506.04931] CzechLynx: A Dataset for Individual Identification and Pose Estimation of the Eurasian Lynx",
+      "publish_date": "2025-06-05",
+      "excerpts": [
+        "Skip to main content\narchive\nSearch Submit Donate Log in\nComputer Science > Computer Vision and Pattern Recognition\narXiv:2506.04931 (cs)\n[Submitted on 5 Jun 2025 ( v1 ), last revised 28 Nov 2025 (this version, v2)]\nTitle: CzechLynx: A Dataset for Individual Identification and Pose Estimation of the Eurasian Lynx\nAuthors: Lukas Picek , Elisa Belotti , Michal Bojda , Ludek Bufka , Vojtech Cermak , Martin Dula , Rostislav Dvorak , Luboslav Hrdy , Miroslav Jirik , Vaclav Kocourek , Josefa Krausova , Jirı Labuda , Jakub Straka , Ludek Toman , Vlado Trulık , Martin Vana , Miroslav Kutal\nView PDF HTML (experimental)\nAbstract: We introduce CzechLynx, the first large-scale, open-access dataset for individual identification, pose estimation, and instance segmentation of the Eurasian lynx (Lynx lynx).\nCzechLynx contains 39,760 camera trap images annotated with segmentation masks, identity labels, and 20-point skeletons and covers 319 unique individuals across 15 years of systematic monitoring in two geographically distinct regions: southwest Bohemia and the Western Carpathians.\nIn addition to the real camera trap data, we provide a large complementary set of photorealistic synthetic images and a Unity-based generation pipeline with diffusion-based text-to-texture modeling, capable of producing arbitrarily large amounts of synthetic data spanning diverse environments, poses, and coat-pattern variations.\nTo enable systematic testing across realistic ecological scenarios, we define three complementary evaluation protocols: (i) geo-aware, (ii) time-aware open-set, and (iii) time-aware closed-set, covering cross-regional and long-term monitoring settings.\nWith the provided resources, CzechLynx offers a unique, flexible benchmark for robust evaluation of computer vision and machine learning models across realistic ecological scenarios."
+      ]
+    },
+    {
+      "url": "https://arxiv.org/pdf/2103.00560",
+      "title": "Perspectives on individual animal identification from biology and computer vision",
+      "publish_date": "2021-03-02",
+      "excerpts": [
+        "Here, we re- view current advances of computer vision identification tech- niques to provide both computer scientists and biologists with an overview of the available tools and discuss their applications. We conclude by offering recommendations for starting an ani- mal identification project, illustrate current limitations and pro- pose how they might be addressed in the future.**\n\n**Animal Biometrics | Animal Identification | Re-Identification | Computer Vision | Deep Learning**\n\n**Introduction**\n\nThe identification ¹ of specific individuals is central to ad- dressing many questions in biology: does a sea turtle return to its natal beach to lay eggs? How does a social hierarchy form through individual interactions? What is the relation- ship between individual resource-use and physical develop- ment?\n\n...\n\nSensors, typi- cally cameras, capture images of individuals which are trans- formed into salient, discriminative features by the feature ex- traction module. In computer vision, a feature is a distinctive attribute of the content of an image (at a particular location). Features might be e.g., edges, textures, or more abstract at- tributes. The decision-making module uses the computed features to identify the most similar known identities from the system database module, and in some cases, assign the individual to a new identity.\n\nComputer vision pipelines for many other (so-called) tasks, such as animal localization, species classification and pose estimation follow similar principles (see Box 1 for more de- tails on those systems). As we will illustrate below, many of these tasks also play an important role in identification pipelines; for instance animal localization and alignment is a common component (see Figure 1c).\n\n2 Vidal _et al._ | Animal ID Review\n\n...\n\nThrough deep learning, models can learn multiple increas- ingly complex representations within their progressively deeper layers, and can achieve high discriminative power. Further, as deep features do not need to be specifically en- gineered and are learned correspondingly for each unique dataset, deep learning provides a potential solution for many of the challenges typically faced in individual animal iden- tification. Such challenges include species with few natural markings, inconsistencies in markings (caused by changes in pelage, scars, etc.), low-resolution sensor data, odd poses, and occlusions. Two methods have been widely used for ani- mal identification with deep learning: _classification_ and _met- ric learning_ .\n\n**Classification models**\n\nIn the classification setting, a class (identity) from a set num- ber of classes is probabilistically assigned to the input im- age.\n\n...\n\nImportantly, metric learn- ing frameworks naturally are able to handle open datasets, thereby allowing for both re-identification of a known indi- vidual and the discovery of new individuals.\n\nCompetitions often spur progress in computer vision (11, 12). In 2019 the first, large-scale benchmark for animal identifica- tion was released (example images in Figure 1b); it poses two identification challenges on the ATRW tiger dataset: _plain_ , where images of tigers are cropped and normalized with man- ually curated bounding boxes and poses, and _wild_ , where the tigers first have to be localized an then identified (17).\n\nVidal _et al._ | Animal ID Review\n\n**Box 2: Deep Learning terms glossary**\n\n**Machine and deep learning** : Machine learning seeks to develop algorithms that automatically detect patterns in data. These algorithms can then be used to uncover patterns, to predict future data, or to perform other kinds of decision mak- ing under uncertainty (66).\n\n...\n\n**Classification network** : A neural network that directly predicts the class of an object from inputs (e.g., images). The outputs have a confidence score as to whether they correspond to the target. Often trained with a cross entropy loss, or other prediction error based losses (53, 56, 60). **Metric learning** : A branch of machine learning which consists in learning how to measure similarity and distance between data points (68) - common examples include siamese networks and triplet loss. **Siamese networks** : Two identical networks that consider a pair of inputs and classify them as similar or different, based on the distance between their embeddings. It is often trained with a contrastive loss, a distance-based loss, which pulls positive (similar) pairs together and pushes negative (different) pairs away:\n\n_L_  _W,Y,_ _⃗_ _X_ 1 _,_ _⃗_ _X_ 2  = (1 _−_ _Y_ ) ¹\n\n2 ( _D_ _W_ ) ² \\+( _Y_ )1\n\n2 _{_ max(0 _,m_ _−_ _D_ _W_ ) _}_ ²\n\n...\n\nThe specific goals for animal identification can vary greatly among studies and settings, objectives can generally be clas- sified into two categories – applied and etiological – based on rationale, intention, and study design.\n\nApplied uses include those with the primary aims of describ- ing, characterizing, and monitoring observed phenomena, in- cluding species distribution and abundance, animal move- ments and home ranges, or resource selection (45, 78, 79). These studies frequently adopt a top-down"
+      ]
+    },
+    {
+      "url": "https://www.nature.com/articles/s41597-026-06853-9",
+      "title": "CzechLynx: A Dataset for Individual Identification and Pose ...",
+      "publish_date": null,
+      "excerpts": [
+        "by L Picek · 2026 · Cited by 22 — We introduce CzechLynx, the first large-scale, open-access dataset for individual identification, pose estimation, and instance segmentation"
+      ]
+    },
+    {
+      "url": "https://arxiv.org/abs/2004.04096",
+      "title": "Probabilistic embeddings for speaker diarization",
+      "publish_date": "2020-04-06",
+      "excerpts": [
+        "These precisions quantify the uncertainty about what the values of the embeddings might have been if they had been extracted from high quality speech segments. The proposed probabilistic embeddings (x-vectors with precisions) are interfaced with the PLDA model by treating the x-vectors as hidden variables and marginalizing them out. We apply the proposed probabilistic embeddings as input to an agglomerative hierarchical clustering (AHC) algorithm to do diarization in the DIHARD'19 evaluation set. We compute the full PLDA likelihood 'by the book' for each clustering hypothesis that is considered by AHC. We do joint discriminative training of the PLDA parameters and of the probabilistic x-vector extractor. We demonstrate accuracy gains relative to a baseline AHC algorithm, applied to traditional xvectors (without uncertainty), and which uses averaging of binary log-likelihood-ratios, rather than by-the-book scoring."
+      ]
+    },
+    {
+      "url": "https://openaccess.thecvf.com/content/WACV2024/papers/Cermak_WildlifeDatasets_An_Open-Source_Toolkit_for_Animal_Re-Identification_WACV_2024_paper.pdf",
+      "title": "WildlifeDatasets: An Open-Source Toolkit for Animal Re-Identification",
+      "publish_date": null,
+      "excerpts": [
+        "Even though approaches based on SIFT, SURF, or ORB descriptors exhibit limitations in scaling efficiently to larger datasets and their performance, all available software products, e.g., WildID [11], HotSpotter [15], and I ³ S, are based on local-feature-based methods. Naturally, even with such limitations, those systems are popular among ecological researchers without a comprehensive technical background and find a wide range of applications, most likely due to their intuitive graphical user interfaces (GUIs).\n\n**Deep feature-based approaches** are based on vector representation of the image learned through optimizing a deep neural network. Similarly, as in local feature-based methods, the resulting deep embedding vector (usually 1024 or 2048d) is matched with an identity database. Applying deep learning to wildlife re-identification bears similarities with human or vehicle re-identification. There- fore, similar methods can be easily repurposed.\n\n...\n\nThe matching process includes the following steps: (i) we extract keypoints and their corresponding descriptors from all images in reference and query sets, (ii) we compute the descriptors distance between all possible pairs of reference and query images, (iii) we employ a ratio test with a thresh- old to eliminate potentially false matches, with the optimal threshold values determined by matching performance on the reference set, and (iv) we determine the identity based on the absolute number of correspondences, predicting the identity with highest number from reference set.\n\n**4\\.2. Metric learning approaches**\n\nFollowing the recent progress in human and vehicle re-id [14, 35, 56], we select two metric learning methods for our ablation studies – Arcface [17] and Triplet loss [46] – which both learn a representation function that maps objects into a deep embedding space. The distance in the embedded space should depend on visual similarity between all iden- tities,"
+      ]
+    },
+    {
+      "url": "https://arxiv.org/html/2604.20626v1",
+      "title": "Centering Ecological Goals in Automated Identification of Individual Animals",
+      "publish_date": null,
+      "excerpts": [
+        "Long-term identification of focal individuals allows individual stories to be used in outreach and public awareness campaigns, where sharing the lives of recognizable animals helps engage the public and build support for conservation ( Jarić et al., 2024 ) .\n\nDespite these applications sharing the same basic requirement (e.g., recognizing individuals), they differ in how identification errors propagate into ecological inference. At a high level, two types of identification error are especially important.\nFirst, merging encounters from different animals into a single identity (a _false match_ )\ncan negatively bias abundance at the population level, while inflating survival estimates and exaggerating movement distances for that specific single identity.\nSecond, assigning encounters from the same animal to multiple identities (a _missed link_ ) can positively bias population abundance and recruitment, deflate survival, and make its home range and dispersal distances appear smaller.\n\n...\n\nYet these are often the factors that determine whether a method can support reliable estimates of abundance, survival, movement, or social structure. Finally, identification errors are not interchangeable: merging two individuals and splitting one individual into several identities can bias ecological inference in different directions, but this distinction is rarely reflected in traditional performance metrics.\n\n## 3 Practical Considerations Before Deployment\n\nThe main challenge in automated individual identification is not simply methodological performance. It is whether a workflow that relies on automation can support an ecological question under real field conditions.\nWe identify four key practical considerations that we find are often missed before diving headfirst into developing automated methods for identification of individuals (see Fig. 1 ), and outline a workflow for assessing each.\n\n### 3\\.1 Feasibility of Individual ID for a Particular Species and Data\n\n...\n\nFor behavior or social structure, both error types can distort association patterns by either inventing links or erasing ones.\n\nStudies should therefore define error priorities before choosing metrics, thresholds, or review rules. The key question is not whether a method has high average performance, but whether its performance is well-aligned with the intended ecological use. Fit-for-purpose evaluation is therefore not optional. It is the only way to judge whether automated identification models can be safely and reliably deployed in a particular ecological study.\n\n### 3\\.4 What Should be Recorded so Identities Remain Revisable and Reliable Over Time?\n\nEncounter histories do not emerge automatically from raw observations.\nRather, they are assembled through a chain of data processing, candidate matching, expert review, and later correction. Identity records should therefore be treated as revisable scientific products rather than fixed facts.\n\n...\n\nThe survey estimates population size from the numbers of individuals seen only on Day 1, only on Day 2, and on both days, using the Lincoln–Petersen estimator ( Seber, 1986 ) .\nBecause the survey window is short, the analysis assumes no recruitment, perfect survival over the two days, no migration, and equal sighting probability.\nThis makes the system a clear example of how identification errors can affect ecological inference, as both false matches and missed links can bias the abundance estimate.\n\nA central practical issue is deciding which detections should enter the matching process at all. Some exclusions are obvious, such as heavily occluded animals, blurry images, etc. Others are less clear, e.g., two images may show the same zebra but from non-comparable views, or they may show the same side at angles or under occlusions that still prevent confident identification.\nIn response, the workflow developed the notion of an _identifiable annotation_ : a detection that clearly shows a consistent, matchable marking region. This emerged from the practical need to avoid wasting effort on unmatchable comparisons and to reduce bias introduced by forcing poor-quality detections into the identification process. GGR initially implemented this step manually and later automated it with a machine-learning-based classifier.\n\nOnce identifiable records are selected, they must be grouped into sets of observations corresponding to unique individuals. Early rallies relied on HotSpotter ( Crall et al., 2013 ) , whereas more recent work uses deep embeddings from MiewID ( Otarashvili et al., 2024 ) , which make similarity search and clustering more computationally tractable over larger sets of data, in terms of both the number of individuals and the number of observations per individual. Even today, the workflow is far from fully automated.\nInstead, automation is used primarily to filter for high-quality, identifiable observations, reduce search effort over large populations, and organize candidate matches. Every identity match still receives expert review and verification, but automation makes this tractable.\n\nTakeaway: The GGR use case shows how the proposed workflow was shaped by"
+      ]
+    },
+    {
+      "url": "https://arxiv.org/html/2203.01851v2",
+      "title": "Self-Teaching Uncertainty Estimation for Place Recognition",
+      "publish_date": null,
+      "excerpts": [
+        "When compared with place recognition systems that are ignorant of the uncertainty, our framework features the uncertainty estimation for free without sacrificing any prediction accuracy.\nOur experimental results on the large-scale Pittsburgh30k dataset demonstrate that STUN outperforms the state-of-the-art methods in both recognition accuracy and the quality of uncertainty estimation.\n\n## I Introduction\n\nPlace recognition is an essential component of many robotics applications and enables downstream tasks such as metric localization and loop closure detection.\nWhile much effort has been made to improve recognition accuracy, few have considered the prediction uncertainty.\n\nUncertainty matters far more to place recognition than other components in robotics applications. In a SLAM application, for example, place recognition serves to correct the global pose graph, and\na single false positive prediction\nmay drastically\nlower the quality of\nthe estimated map and poses  [1 ] .\n\n...\n\nFor those images that contribute little to a place’s character, our probabilistic place recognition pipeline will not brutally push their embeddings close to other embeddings of the same place. In the Sec. V we show that probabilistic embedding model helps learn a better mapping function $f_{\\mu}$ .\n\n### III-C Self-Teaching Uncertainty Estimation (STUN)\n\nExisting methods  [23 , 5 ] learn probabilistic embeddings for metric learning, but their recognition accuracy is degraded compared to their deterministic counterparts due to their modifications of either network architectures or loss formulations. To avoid performance degradation,\nwe utilize KD and only extract uncertainty from embeddings.\nIn this way, _no modification to network or loss_ is required, and the original recognition performance is preserved (or improved).\nSpecifically, we adopt a teacher-student network and first train a teacher net to output embedding mean priors.\n\n...\n\n6: Pairs between query and its top-1 candidate which STUN assesses as low-uncertainty pairs (top row) and high-uncertainty pairs (bottom row). Green means the retrived top-1 candidate is a true positive, while red false positive. We observe low-uncertainty pairs tend to have larger scene views than high-uncertainty ones. TABLE I: Recognition performance and uncertainty quality on the Pittsburgh dataset\n\n|r@1/5/10 ↑ |mAP@1/5/10 ↑ |AP ↑ |$ECE_{r@1/5/10}$   ↓ |$ECE_{mAP@1/5/10}$ ↓ |$ECE_{AP}$ ↓ |\n| --- | --- | --- | --- | --- | --- | --- |\n|Standard Triplet |0\\.548 / 0.802 / 0.877 |0\\.548 / 0.268 / 0.167 |0\\.678 |\\- |\\- |\\- |\n|MC Dropout  [23 ] |0\\.302 / 0.523 / 0.611 |0\\.302 / 0.108 / 0.061 |0\\.463 |0\\.205 / 0.075 / 0.112 |0\\.205 / 0\\.396 / 0\\.443 |0\\.111 |\n|PFE w/o MLS  [29 ] |0\\.550 / 0.805 / 0.876 |0\\.550 / 0.266 / 0.167 |0\\.690 |0\\.413 / 0.160 / 0\\.092 |0\\.413 / 0.695 / 0.795 |0\\.275 |\n|PFE w/ MLS  [29 ] |0\\.444 / 0.680 / 0.764 |0\\.444 / 0.199 / 0.120 |0\\.655 |0\\.517 /\n\n...\n\nThe same trend can also be observed from Fig. 4 , where STUN shows the best recognition performance. It is worth noting that STUN even outperforms a standard triplet pipeline in recognition performance. This can be attributed to the fact that STUN utilizes a standard triplet network as a prior and finetunes it with learned aleatoric uncertainty.\n\nUncertainty Quality : Fig. 3 shows the reliability diagram for methods trained with triplet inputs. It is shown that the STUN curve is closest to the ideally calibrated line (dotted line). Table. I presents the quantitative results of uncertainty estimation. With respect of $ECE_{r@1}$ , $ECE_{mAP@1}$ and ${ECE_{AP}}$ , STUN produces the best-calibrated embedding uncertainty among methods trained with triplet inputs, while PFE w/ or w/o MLS shows the worst uncertainty quantification with the largest $ECE_{mAP@1}$ scores.\n\n...\n\nSTUN (Contrastive) performs worse than STUN in both recognition and uncertainty quantification performance. The recognition inferiority can be attributed to the fact that contrastive loss only considers relations between a pair of samples, while triplet loss optimizes the embeddings of three samples at a time. STUN (Quadruplet) marginally outperforms STUN  which we believe is due to the supervision provided by the additional negative sample.\nAnother observation\nis that better recognition often leads to better uncertainty quantification. This is reasonable because when a network produces a higher recognition performance, the mean of the non-deterministic embedding is closer to the underlying embedding center and it is thus easier for the network to fit a distribution.\n\n### V-B Qualitative Analysis\n\nFig. 7 presents query samples which STUN assigns with different uncertainty levels. Our first observation is that query samples with large scene views tend to be assessed as certain by STUN.\n\n...\n\nInterestingly, high contrast images were also found to yield better hand-crafted feature extraction performance  [40 ] .\n\nIn Table. I we already demonstrate that uncertainty-aware training gives rise to superior recognition performance (i.e., STUN vs Standard Triplet). We further follow the test convention of a similar task of"
+      ]
+    },
+    {
+      "url": "https://arxiv.org/html/2610.05587v1",
+      "title": "Individual-Consistent Image-to-Video Generation for Wildlife",
+      "publish_date": null,
+      "excerpts": [
+        "Individual-level wildlife identification often suffers from data scarcity, as varying observations of the same animal under diverse poses,"
+      ]
+    },
+    {
+      "url": "https://arxiv.org/html/2609.35043v1",
+      "title": "Mixed-Prior Decision Risk for Calibrated Uncertainty Estimation in Open-Set Recognition",
+      "publish_date": "2025-09-15",
+      "excerpts": [
+        "Probabilistic embeddings represent this uncertainty directly: PFE predicts feature uncertainty in Euclidean space … corresponds to a high-"
+      ]
+    },
+    {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6508734",
+      "title": "\n            The challenges of recognising individuals with few distinguishing features: Identifying red foxes Vulpes vulpes from camera-trap photos - PMC\n        ",
+      "publish_date": null,
+      "excerpts": [
+        "Several capture-recapture models account for false mismatches [ 35 , 39 – 41 ], but false matches are considered rarer and less easily controlled for [ 10 ].\nWe tested JD’s consistency by randomly selecting five surveys. JD then identified all the foxes photographed on the last day of each survey again without reference to her previous identifications.\nResults\nJD was able to identify the individual in 168,417 (99%) of these capture records; the remainder could not be identified due to poor image quality ( N = 492), or because key identifying feature(s) were not visible due to body position ( N = 422), obstruction ( N = 622) or a partial image ( N = 970).\nReliability of identification\nBecause these photo capture records were collected in parallel with a longer-term study, we had several measures to confirm JD’s accuracy and consistency of individual identification:-\n1. Seven foxes were caught and tagged part-way through the study, so they were first identified without tags. Their identities did not change after being tagged i.e. they were not being confused with other individuals before they were tagged.\n2.\nWhen JD blind-tested her identifications from the last day of five surveys, fox identity was the same in 714/722 photos (99% agreement).\nThus JD showed high levels of both accuracy and consistency in her identifications.\nWe have demonstrated that, contrary to earlier reports, individual foxes (and potentially other species with subtle markings) can be identified reliably, given a suitable study design that minimises the risks of identification errors due to subjectivity [ 10 ].\nWe adapted every aspect of our methodology to facilitate photo ID by maximising the quantity and quality of photos we could obtain, and used a variety of measures and individual identification sheets to enable a single observer to acquire the expertise needed to identify the individual in 99% of 170,923 timestamped camera-trap records of foxes ≥ 3\nOnly experienced observers can correctly identify photos of the same individual taken some time apart [ 28 ]; in the earlier study on foxes, some photos were taken in different seasons and it was suggested that the observers might consider a number of seasonally variable identification features when making their identifications [ 62 ].\nNor were the people used in the earlier trial of fox photo IDs trained prior to the study even though this can improve inter-observer agreement when identifying species with subtle markings [ 81 ]; they were selected for their experience of ‘working with foxes’ or ‘identifying individuals from photographs’ [ 62 ].\nToo few photos of each individual will preclude detection of sufficient distinguishing features, particularly of non-residents and other animals captured infrequently [ 90 ]. More identifying features became apparent as we reviewed more photos, and observer confidence in identification increases with photographic sample size [ 91 ]."
+      ]
+    },
+    {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6040702/",
+      "title": "Checking your browser - reCAPTCHA",
+      "publish_date": null,
+      "excerpts": [
+        "by K Hupman · 2018 · Cited by 56 — Modeling misidentification errors in capture-recapture studies using photographic identification of evolving marks."
+      ]
+    },
+    {
+      "url": "https://arxiv.org/html/2604.05039v1",
+      "title": "ID-Sim: An Identity-Focused Similarity Metric",
+      "publish_date": null,
+      "excerpts": [
+        "Humans readily recognize the same individual or object across large variations in viewpoint, illumination, pose, and context while remaining"
+      ]
+    },
+    {
+      "url": "https://openaccess.thecvf.com/content/CVPR2025W/FGVC/papers/Adam_WildlifeReID-10k_Wildlife_re-identification_dataset_with_10k_individual_animals_CVPRW_2025_paper.pdf",
+      "title": "WildlifeReID-10k: Wildlife re-identification dataset with 10k individual animals",
+      "publish_date": null,
+      "excerpts": [
+        "WildlifeReID-10k: Wildlife re-identification dataset with 10k individual animals\nWildlifeReID-10k covers diverse animal species and poses significant challenges for SoTA methods, ensuring fair and robust evaluation through its time-aware and similarity-aware split protocol.\n1. Introduction\nIndividual animal re-identification assigns identities to in- dividual animals in images. It is typically based on visual analysis of morphological characteristics, such as marks, spots, and stripes, which are stable over time and unique\nto each individual.\nThis increase in research is evidenced not only by the increasing number of research studies [9, 11, 44] and the corresponding review papers [43, 46, 47, 55] but also by the expanding number of publicly available datasets for animal re-identification that cover numerous animal groups, including primates [19, 60], carnivores [16, 31, 52], rep-\nor extracted from consecutive video frames. Therefore, while constructing WildlifeReID-10k, we em- ploy a time-aware split [5] whenever timestamps are avail- able, to prevent this leakage. More specifically, we select cutoff dates for each identity and assign all images captured before (after) this date to the training (validation or test) set.\n1Usually one observation of an individual from one location and time.\nWildlifeReID-10k is a curated animal re-identification benchmark that enables fair evaluation of models.\nA 1-nearest neighbor classifier is constructed using the training embeddings, and test identities are predicted accordingly. For models trained with cross-entropy loss, predictions are made based on the index of the highest logit value.\nOpen-set methodology . ArcFace-trained models are evaluated using scores based on feature-space distance.\nOpen-set classification metrics determine whether the in- dividual is new (detection) or provide an identity if known (classification). The prediction is usually achieved by out- putting a class c as well as a confidence score t that indicates how likely it is for the image to have a new identity.\nWhen- ever the confidence score is below some prescribed threshold t new, the method predict the new class instead of c :\nprediction =\n c if t ≥ t new , new individual otherwise. (3)\nBuilding on the WildlifeDatasets framework, we made several improvements: (i) 17 datasets were newly added or updated, (ii) low-quality datasets were removed and others significantly reduced in size, (iii) the total dataset size was re- duced from 178GB to 26GB by removing redundant files and applying bounding boxes, (iv) multiple labeling errors\nAdam: A method for stochastic optimization. arXiv preprint arXiv:1412.6980 , 2014. 6\n[29] Mayank Lahiri, Chayant Tantipathananandh, Rosemary Warungu, Daniel I Rubenstein, and Tanya Y Berger-Wolf. Biometric animal databases from field photographs: identifi- cation of individual zebra in the wild."
+      ]
+    },
+    {
+      "url": "https://arxiv.org/pdf/2603.24704",
+      "title": "Conformal Selective Prediction with General Risk Control",
+      "publish_date": null,
+      "excerpts": [
+        "Conditional calibration for false discovery rate control under dependence. The Annals of Statistics , 50(6):3091–3118. Gauthier, E., Bach, F., and Jordan, M. I. (2025a). Adaptive coverage policies in conformal prediction. arXiv preprint arXiv:2510.04318 . Gauthier, E., Bach, F., and Jordan, M. I. (2025b). E-values expand the scope of conformal prediction. arXiv preprint arXiv:2503.13050 . Gazin, U., Heller, R., Marandon, A., and Roquain, E. (2025). Selecting informative conformal prediction sets with false coverage rate control. Journal of the Royal Statistical Society Series B: Statistical Methodology , page qkae120. Geifman, Y. and El-Yaniv, R. (2017). Selective classification for deep neural networks. Conformal Selective Prediction with General Risk Control Other works using conformal"
+      ]
+    },
+    {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8472616",
+      "title": "\n            Comparing Class-Aware and Pairwise Loss Functions for Deep Metric Learning in Wildlife Re-Identification - PMC\n        ",
+      "publish_date": "2012-09-21",
+      "excerpts": [
+        "However, the impact of these advances is tested on larger datasets, with limited attention given to smaller imbalanced datasets such as those found in unique wildlife re-identification. To this end, we test the advances in loss functions for similarity learning on several animal re-identification tasks.\nWe add two new public datasets, Nyala and Lions, to the challenge of animal re-identification. Our results are state of the art on all public datasets tested except Pandas. The achieved Top-1 Recall is % on the Zebra dataset, % on the Nyala dataset, % on the Chimps dataset and, on the Tiger dataset, it is %.\nWildlife monitoring and re-identification have evolved from capture-recapture, radio frequency identification to image-based automated re-identification using animal biometric features.\nCapture-and-recapture was dominant in the early to late 1990s when population estimation experiments extended over a year; first, animals were captured and marked then recaptured periodically to obtain a count [ 1 ]. Capture-recapture poses challenges where animal/human confrontation is unnecessary when the studies involve animals such as Lions.\nAnimal biometric re-identification using images originated in domesticated animal applications and has gradually transitioned towards wild animal species [ 6 ]. Research in image-based biometric re-identification of animals was prompted by recent advances in human biometric projects using deep neural networks [ 7 ].\nDeep metric learning has received significant attention for solving image-based problems. The gradual use of neural networks on wild animals datasets is reflected in the survey conducted by Schneider et al. [ 39 ]. In the re-identification of animals, van Zyl et al.\n[ 8 ] used deep metric learning to identify individuals in Zebra and Nyala datasets. ResNet-50 pre-trained on ImageNet dataset was used as the DCNN backbone architecture, the contrastive loss approach was employed to output embedding vectors of 40 dimensions. The training pairs were randomly sampled.\nOther researchers looked at the re-identification of individuals from Panda face images. Hou et al. [ 41 ] collected and experimented on 25 individual Pandas each with about 4300 images. The total number of data points was 65,000.\nRecent works in metric learning have focused on loss function design, intending to substitute the pairwise loss functions. Comparing these loss functions across datasets in individual re-identification of wild animals; Lions, Chimpanzees, Zebra, and Nyala, we find that the performance gains are marginal.\nChimpanzee faces in the wild: Log-euclidean CNNs for predicting identities and attributes of primates; pp. 51–63. [ Google Scholar ]\n57. Lahiri M., Tantipathananandh C., Warungu R., Rubenstein D.I., Berger-Wolf T.Y."
+      ]
+    }
+  ],
+  "usage": [
+    {
+      "name": "sku_search",
+      "count": 1
+    },
+    {
+      "name": "sku_extract_excerpts",
+      "count": 10
+    }
+  ],
+  "warnings": [
+    {
+      "type": "input_validation_warning",
+      "message": "Reducing max_results=30 to 20.",
+      "detail": null
+    }
+  ],
+  "review_context": {
+    "retrieved_at": "2026-10-09T16:24:39.473013+00:00",
+    "request": "Broad literature retrieval and bidirectional steelman of automatic wildlife pair evidence strategy",
+    "scope": "targeted broad search, not exhaustive systematic review",
+    "independent_research_roles": [
+      "support",
+      "opposition",
+      "ecological and statistical validity"
+    ],
+    "rounds": [
+      "independent evidence extraction",
+      "each side challenged its own argument",
+      "lead checked critical counterexamples and unresolved project-specific assumptions"
+    ],
+    "not_performed": [
+      "new model inference",
+      "new annotation",
+      "benchmark reruns",
+      "independent factual validation of a new strategy"
+    ],
+    "access_limits": [
+      "some publisher pages returned403/500 or CAPTCHA; official author/preprint text and metadata used where available",
+      "earlier CzechLynx preprint counts are not substituted for current frozen resource counts"
+    ]
+  },
+  "reviewed_sources": [
+    {
+      "title": "Identification errors in camera-trap studies result in systematic population overestimation",
+      "url": "https://doi.org/10.1038/s41598-020-63367-z",
+      "year": 2020,
+      "source_type": "controlled empirical study",
+      "reading_scope": "full text checked by research agent; official abstract checked by lead"
+    },
+    {
+      "title": "Analysis of photo-id data allowing for missed matches and individuals identified from opposite sides",
+      "url": "https://doi.org/10.1111/2041-210x.12008",
+      "year": 2013,
+      "source_type": "empirical/methods paper",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "Rise and fall of a Eurasian lynx stepping-stone population in central Germany",
+      "url": "https://doi.org/10.1007/s13364-020-00527-6",
+      "year": 2021,
+      "source_type": "field study",
+      "reading_scope": "full text"
+    },
+    {
+      "title": "The first density estimation of an isolated Eurasian lynx population in southwest Asia",
+      "url": "https://doi.org/10.2981/wlb.00025",
+      "year": 2014,
+      "source_type": "field study",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "CzechLynx: A Dataset for Individual Identification and Pose Estimation of the Eurasian Lynx",
+      "url": "https://doi.org/10.1038/s41597-026-06853-9",
+      "year": 2026,
+      "source_type": "dataset paper",
+      "reading_scope": "published article checked by research agent; earlier arXiv full text checked by lead; versions have different counts"
+    },
+    {
+      "title": "When High-Quality Face Images Match Poorly",
+      "url": "https://www.nist.gov/publications/when-high-quality-face-images-match-poorly",
+      "year": 2011,
+      "source_type": "NIST report",
+      "reading_scope": "full text checked by research agent; official abstract checked by lead"
+    },
+    {
+      "title": "Addressing the Elephant in the Room: Robust Animal Re-Identification with Unsupervised Part-Based Feature Alignment",
+      "url": "https://arxiv.org/abs/2405.13781",
+      "year": 2024,
+      "source_type": "preprint",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "An improved architecture for part-based animal re-identification through semantic segmentation distillation",
+      "url": "https://openaccess.thecvf.com/content/WACV2026/html/Neto_An_improved_architecture_for_part-based_animal_re-identification_through_semantic_segmentation_WACV_2026_paper.html",
+      "year": 2026,
+      "source_type": "conference paper",
+      "reading_scope": "PDF/full paper checked by research agent; lead publisher access returned403"
+    },
+    {
+      "title": "WildFusion: Individual Animal Identification with Calibrated Similarity Fusion",
+      "url": "https://arxiv.org/html/2408.12934v1",
+      "year": 2024,
+      "source_type": "conference paper/preprint full text",
+      "reading_scope": "full text"
+    },
+    {
+      "title": "WildlifeReID-10k: Wildlife re-identification dataset with 10k individual animals",
+      "url": "https://arxiv.org/html/2406.09211",
+      "year": 2025,
+      "source_type": "benchmark paper",
+      "reading_scope": "full text checked by research agent; lead abstract checked"
+    },
+    {
+      "title": "Multispecies Animal Re-ID Using a Large Community-Curated Dataset",
+      "url": "https://arxiv.org/html/2412.05602v1",
+      "year": 2024,
+      "source_type": "preprint",
+      "reading_scope": "full text"
+    },
+    {
+      "title": "HotSpotter—Patterned Species Instance Recognition",
+      "url": "https://arxiv.org/abs/2508.17605",
+      "year": 2013,
+      "source_type": "conference paper archived on arXiv in2025",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "Learning Landmark Guided Embeddings for Animal Re-identification",
+      "url": "https://arxiv.org/abs/2001.02801",
+      "year": 2020,
+      "source_type": "conference workshop paper",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "CNN-Based Flank Predictor for Quadruped Animal Species",
+      "url": "https://ietresearch.onlinelibrary.wiley.com/doi/full/10.1049/cvi2.70024",
+      "year": 2025,
+      "source_type": "journal paper",
+      "reading_scope": "full text"
+    },
+    {
+      "title": "Calibrated Similarity and Graph Clustering for Open-Set Animal Re-Identification",
+      "url": "https://arxiv.org/html/2608.02469v1",
+      "year": 2026,
+      "source_type": "challenge working-notes preprint",
+      "reading_scope": "full text"
+    },
+    {
+      "title": "WildMatch: Weakly Supervised Image Matcher Adaptation for Wildlife Re-Identification",
+      "url": "https://arxiv.org/html/2610.07384v1",
+      "year": 2026,
+      "source_type": "preprint posted2026-10-05",
+      "reading_scope": "full text"
+    },
+    {
+      "title": "Spatial capture–recapture with partial identity: An application to camera traps",
+      "url": "https://doi.org/10.1214/17-AOAS1091",
+      "year": 2018,
+      "source_type": "statistical methods paper",
+      "reading_scope": "full text checked by research agent; DOI metadata verified through Crossref"
+    },
+    {
+      "title": "Spatial capture–recapture with random thinning for unidentified encounters",
+      "url": "https://doi.org/10.1002/ece3.7091",
+      "year": 2021,
+      "source_type": "statistical methods paper",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "Ghostbusting—Reducing bias due to identification errors in spatial capture–recapture histories",
+      "url": "https://doi.org/10.1111/2041-210X.14326",
+      "year": 2024,
+      "source_type": "statistical methods paper",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "Selective Classification for Deep Neural Networks",
+      "url": "https://papers.nips.cc/paper_files/paper/2017/file/4a8423d5e91fda00bb7e46540e2b0cf1-Paper.pdf",
+      "year": 2017,
+      "source_type": "conference paper",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "SelectiveNet: A Deep Neural Network with an Integrated Reject Option",
+      "url": "https://proceedings.mlr.press/v97/geifman19a.html",
+      "year": 2019,
+      "source_type": "conference paper",
+      "reading_scope": "official paper and abstract"
+    },
+    {
+      "title": "Conformal Prediction Under Covariate Shift",
+      "url": "https://papers.nips.cc/paper_files/paper/2019/file/8fb21ee7a2207526da55a679f0332de2-Paper.pdf",
+      "year": 2019,
+      "source_type": "conference paper",
+      "reading_scope": "full text checked by research agent"
+    },
+    {
+      "title": "Conformal Risk Control",
+      "url": "https://arxiv.org/abs/2208.02814",
+      "year": 2024,
+      "source_type": "conference paper",
+      "reading_scope": "official abstract; theory discussion scoped to stated assumptions"
+    },
+    {
+      "title": "Selective Classification Under Distribution Shifts",
+      "url": "https://arxiv.org/html/2405.05160v2",
+      "year": 2024,
+      "source_type": "TMLR paper",
+      "reading_scope": "full text"
+    },
+    {
+      "title": "Can You Trust Your Model’s Uncertainty? Evaluating Predictive Uncertainty Under Dataset Shift",
+      "url": "https://papers.nips.cc/paper/2019/file/8558cb408c1d76621371888657d2eb1d-Paper.pdf",
+      "year": 2019,
+      "source_type": "conference paper",
+      "reading_scope": "official author abstract and paper excerpts"
+    },
+    {
+      "title": "Probably Approximately Correct Labels",
+      "url": "https://arxiv.org/html/2506.10908v3",
+      "year": 2025,
+      "source_type": "preprint",
+      "reading_scope": "full text"
+    },
+    {
+      "title": "Centering Ecological Goals in Automated Identification of Individual Animals",
+      "url": "https://arxiv.org/html/2604.20626v1",
+      "year": 2026,
+      "source_type": "perspective preprint",
+      "reading_scope": "full text; author proposals separated from empirical findings"
+    },
+    {
+      "title": "What’s up with vision-language models? Investigating their struggle with spatial reasoning",
+      "url": "https://aclanthology.org/2023.emnlp-main.568/",
+      "year": 2023,
+      "source_type": "conference paper",
+      "reading_scope": "official paper abstract"
+    },
+    {
+      "title": "Probabilistic Face Embeddings",
+      "url": "https://openaccess.thecvf.com/content_ICCV_2019/html/Shi_Probabilistic_Face_Embeddings_ICCV_2019_paper.html",
+      "year": 2019,
+      "source_type": "conference paper",
+      "reading_scope": "official abstract and paper excerpts"
+    },
+    {
+      "title": "SER-FIQ: Unsupervised Estimation of Face Image Quality Based on Stochastic Embedding Robustness",
+      "url": "https://arxiv.org/abs/2003.09373",
+      "year": 2020,
+      "source_type": "conference paper",
+      "reading_scope": "abstract and original paper search excerpts"
+    },
+    {
+      "title": "CRITIC: Large Language Models Can Self-Correct with Tool-Interactive Critiquing",
+      "url": "https://proceedings.iclr.cc/paper_files/paper/2024/hash/fef126561bbf9d4467dbb8d27334b8fe-Abstract-Conference.html",
+      "year": 2024,
+      "source_type": "conference paper",
+      "reading_scope": "official abstract"
+    }
+  ]
+}

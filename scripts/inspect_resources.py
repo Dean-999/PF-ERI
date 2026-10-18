@@ -1,0 +1,161 @@
+"""Print metadata-only CzechLynx resource and exposure capacity."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from pathlib import Path
+
+from pferi.data.core import image_id, load_config, source_path
+from pferi.data.inventory import _is_unknown, build_raw_identity_inventory
+
+
+EXPOSURE_SCHEMA = "pferi.recorded_exposure.1"
+
+
+def _resource_path(repository_root: Path, value, name: str) -> Path:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"resource path {name!r} must be a nonblank string")
+    path = Path(value)
+    return path if path.is_absolute() else repository_root / path
+
+
+def _exposure_ids(path: Path) -> tuple[set[str], set[str], dict]:
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(record, dict) or record.get("schema_version") != EXPOSURE_SCHEMA:
+        raise ValueError(f"exposure record must use schema {EXPOSURE_SCHEMA!r}")
+    ids = {}
+    for field in ("image_ids", "individual_ids"):
+        values = record.get(field)
+        if not isinstance(values, list) or any(
+            not isinstance(value, str) or _is_unknown(value) for value in values
+        ):
+            raise ValueError(f"exposure {field} must be a list of known, nonblank IDs")
+        if len(values) != len(set(values)):
+            raise ValueError(f"exposure {field} contains duplicate IDs")
+        ids[field] = set(values)
+    for field in ("historical_access", "checkpoint_overlap"):
+        if field not in record:
+            raise ValueError(f"exposure record is missing {field!r}")
+    return ids["image_ids"], ids["individual_ids"], record
+
+
+def inspect_resources(config_path: Path) -> None:
+    repository_root = Path(__file__).resolve().parents[1]
+    config = load_config(config_path)
+    paths = config.get("paths")
+    if not isinstance(paths, dict):
+        raise ValueError("resource configuration must contain a paths mapping")
+    metadata_path = _resource_path(repository_root, paths.get("metadata_csv"), "metadata_csv")
+    image_root = _resource_path(repository_root, paths.get("image_root"), "image_root")
+    exposure_path = _resource_path(repository_root, paths.get("exposure"), "exposure")
+
+    with metadata_path.open(newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        if "path" not in (reader.fieldnames or []):
+            raise ValueError("provider metadata is missing the 'path' column")
+        provider_rows = list(reader)
+
+    available_image_ids = set()
+    for provider_row, row in enumerate(provider_rows, 2):
+        raw_path = row.get("path")
+        if not isinstance(raw_path, str):
+            raise ValueError(f"provider row {provider_row} has an invalid path")
+        relative_path = source_path(raw_path)
+        if (image_root / relative_path).is_file():
+            available_image_ids.add(image_id(relative_path))
+
+    development_image_ids, recorded_individual_ids, exposure = _exposure_ids(exposure_path)
+    inventory = build_raw_identity_inventory(
+        provider_rows,
+        available_image_ids=available_image_ids,
+        development_image_ids=development_image_ids,
+        legacy_flagged_identity_ids=set(),
+        metadata_assigned_identity_ids=set(),
+    )
+    identity_by_image = {
+        row["image_id"]: row["individual_id"] for row in inventory["images"]
+    }
+    mapped_exposure_individual_ids = {
+        identity_by_image[image] for image in development_image_ids
+    }
+    if mapped_exposure_individual_ids != recorded_individual_ids:
+        missing = sorted(mapped_exposure_individual_ids - recorded_individual_ids)
+        extra = sorted(recorded_individual_ids - mapped_exposure_individual_ids)
+        raise ValueError(
+            "exposure individual_ids do not agree with the image-to-identity mapping "
+            f"(missing={missing}, extra={extra})"
+        )
+
+    summary = inventory["summary"]
+    remaining_images = summary["raw_image_count"] - len(development_image_ids)
+    remaining_identities = summary["raw_identity_count"] - len(recorded_individual_ids)
+    unexposed_eligible_images = sum(
+        row["metadata_eligible"] and row["individual_id"] not in recorded_individual_ids
+        for row in inventory["images"]
+    )
+    unexposed_eligible_identities = sum(
+        identity["metadata_eligible_image_count"] > 0
+        and identity["individual_id"] not in recorded_individual_ids
+        for identity in inventory["identities"]
+    )
+
+    print("CzechLynx raw identity inventory (metadata only)")
+    print(
+        f"Raw: images={summary['raw_image_count']}, identities={summary['raw_identity_count']}, "
+        f"available_files={len(available_image_ids)}"
+    )
+    print(
+        f"Recorded exposure: images={len(development_image_ids)}, "
+        f"identities={len(recorded_individual_ids)}, "
+        f"historical_access={exposure['historical_access']}, "
+        f"checkpoint_overlap={exposure['checkpoint_overlap']}"
+    )
+    print(
+        f"Outside recorded exposure: image_ids={remaining_images}, "
+        f"identity_ids={remaining_identities}"
+    )
+    print(
+        f"Metadata eligible: images={summary['metadata_eligible_image_count']}, "
+        f"identities={summary['metadata_eligible_identity_count']}"
+    )
+    print(
+        f"Metadata eligible outside recorded exposure: images={unexposed_eligible_images}, "
+        f"identities={unexposed_eligible_identities}"
+    )
+    for source, counts in summary["by_source"].items():
+        print(
+            f"{source}: images={counts['raw_image_count']}, "
+            f"identities={counts['raw_identity_count']}, "
+            f"eligible_images={counts['metadata_eligible_image_count']}, "
+            f"eligible_identities={counts['metadata_eligible_identity_count']}"
+        )
+    print("Partition selection: NO_PARTITION_SELECTED")
+    print(
+        f"Identity reference: {config['reference_basis']}; "
+        f"independent field validation: {config['independent_field_validation']}"
+    )
+    print("Evidence annotations: NOT_READY")
+    print(
+        "Current inventory flags: legacy history and stopped-preparation assignments "
+        "were not imported; archived history remains at local_data/history/source."
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    repository_root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=repository_root / "configs" / "resources.yaml",
+        help="resource configuration (default: configs/resources.yaml)",
+    )
+    args = parser.parse_args(argv)
+    inspect_resources(args.config)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

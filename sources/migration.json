@@ -1,0 +1,133 @@
+{
+  "artifact_migration": {
+    "local_data/czechlynx/CzechLynx": {
+      "copy_method": "APFS_COPY_ON_WRITE",
+      "destination": "local_data/czechlynx/CzechLynx",
+      "independent_inodes": true,
+      "logical_bytes": 7861029259,
+      "regular_files": 39762,
+      "sha256_all_regular_files_verified": true
+    },
+    "local_data/czechlynx/czechlynx_real.csv": {
+      "copy_method": "APFS_COPY_ON_WRITE",
+      "destination": "local_data/czechlynx/czechlynx_real.csv",
+      "independent_inodes": true,
+      "logical_bytes": 109953613,
+      "regular_files": 1,
+      "sha256_all_regular_files_verified": true
+    },
+    "local_data/czechlynx/czechlynx_stage1_measurements.csv": {
+      "copy_method": "APFS_COPY_ON_WRITE",
+      "destination": "local_data/czechlynx/czechlynx_stage1_measurements.csv",
+      "independent_inodes": true,
+      "logical_bytes": 5750077,
+      "regular_files": 1,
+      "sha256_all_regular_files_verified": true
+    },
+    "local_data/czechlynx/downloads/CzechLynxDataset-Metadata-Real.csv": {
+      "copy_method": "APFS_COPY_ON_WRITE",
+      "destination": "local_data/czechlynx/downloads/CzechLynxDataset-Metadata-Real.csv",
+      "independent_inodes": true,
+      "logical_bytes": 109953613,
+      "regular_files": 1,
+      "sha256_all_regular_files_verified": true
+    },
+    "local_data/czechlynx/image_manifest.csv": {
+      "copy_method": "APFS_COPY_ON_WRITE",
+      "destination": "local_data/czechlynx/image_manifest.csv",
+      "independent_inodes": true,
+      "logical_bytes": 3740947,
+      "regular_files": 1,
+      "sha256_all_regular_files_verified": true
+    },
+    "local_data/huggingface/hub/models--conservationxlabs--miewid-msv3": {
+      "copy_method": "APFS_COPY_ON_WRITE",
+      "destination": "local_data/huggingface/hub/models--conservationxlabs--miewid-msv3",
+      "independent_inodes": true,
+      "logical_bytes": 205830902,
+      "regular_files": 6,
+      "sha256_all_regular_files_verified": true
+    },
+    "outputs": {
+      "copy_method": "APFS_COPY_ON_WRITE",
+      "destination": "local_data/history/outputs",
+      "independent_inodes": true,
+      "logical_bytes": 18691825847,
+      "regular_files": 18482,
+      "sha256_all_regular_files_verified": true
+    }
+  },
+  "asset_verification_at": "2026-10-18T03:10:30.770445+00:00",
+  "captured_source_sha256": {
+    ".gitignore": "bc1a5be303f8ed7f838b6e3656fd24fff5acfa1c3f22c1586edc73f593314fc3",
+    "AGENTS.md": "6b446e6ba6e8e384121468784c8e465162f44cc381d6976f206f87f740bf75d8",
+    "MENTOR_FEEDBACK.md": "07a5f48b42cca17397d540d8809dc53c8c12f9b8438ebd2ee8f88fe5b4250517",
+    "README.md": "6a035bd52f2612750ef5bcb584921b381375c10f70cc22a5bb30ebdbcd750b46",
+    "configs/czechlynx.yaml": "51dceb488e342243a8a10e863b8715d6b0125087fb568c5eedcf3b6818f421d1",
+    "configs/stage1.yaml": "8a0abfcbe1b058a762f9542f4bdc69a76134c982ffa27cab17f27cca151dae44",
+    "prd/001_m2_stage1.md": "c8285ccfd7e9734f55fc8c0f405ac2ea91cd1b6236f1f0466511a0a758869c5f",
+    "prd/002_m3_pair_benchmark.md": "439989c9c69e4cba2dd2fc4ca33f07c057b7df79d40a2b8454aa98a829cf6093",
+    "prd/003_m4_retrieval.md": "b7588cabd684ea21317dec2df6f7af878dda56e474365f18379e247041dadbda",
+    "pyproject.toml": "82ce9cecd7df01f7a82fda8c59da29abae38b10bd2eb3542488c2a63ce942a07",
+    "results/001_m2_stage1.md": "290120c15ed7aa17995d5304b5379e75ce9918f3862f60db500baafbcafad916",
+    "results/002_m3_pair_benchmark.md": "cc0e6253bc7e03a4104c8bc35357650553332890a8e558a7f67663ad176847b2",
+    "results/003_m4_retrieval.md": "f7c1417b4f901c27aa667abec70813a91a73e3ee606b0aaa415b7779fe5573b3",
+    "scripts/audit_resource.py": "2da9041641bf9b40b229589548cd0d0c51a291f908a2d6ad78e5994c4f09ce95",
+    "scripts/audit_stage1.py": "ee63477d6c8e7488373a1a16c01dde3a2cbb00c4d4fc6abe8cc0bd70d1f28c27",
+    "scripts/prepare_m3_rehearsal.py": "6dbe2ab9fa180d1219f251c7778c28ad0fac5bd362895d768b32d847a0bf5b7d",
+    "scripts/review_m3_pairs.py": "cabb386048292f992ca8a7779cf3f2c3c841f8f36fc45e55ae89e2aa56d7e811",
+    "scripts/run_stage1.py": "e442a0a3470c9a9389fb7185352ac68e20e97d92d629c69c82667bc2b5eae5b1",
+    "sources/mid_flank_visible_references.json": "dbbace0a7c2050bed800edddab6cfb77474ad5efdc65c21094bf0f7ef728bc5b",
+    "sources/pferi_strategy_crossref.json": "b62ffc1a27804c2481715069db02d44c28572b14cb25b910ae3672e04fed1793",
+    "sources/pferi_strategy_research.json": "4c64bd46bf14f72b149c5987666aec3220e720b90e3a41adec485c39fe2eca54",
+    "src/.DS_Store": "617640392867b32b3f22fe0a84993b54de8e633948a1fcdc42c3c706a31621bd",
+    "src/pferi.egg-info/PKG-INFO": "554962bd89cd00b09993d069f93d8d3d3bd7356b3b0b8f8a911298fcd7690a43",
+    "src/pferi.egg-info/SOURCES.txt": "45f5e47a1d2e3f810576324ecdf3db9bc159657a25bc01b115da71d4c38ce91e",
+    "src/pferi.egg-info/dependency_links.txt": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "src/pferi.egg-info/requires.txt": "cfff43dcc44474debdd77954c5516485cdd3c656bb6bacf659daac5804725b84",
+    "src/pferi.egg-info/top_level.txt": "445a087a107276b83d23616cb949b21e2c759888b0a3eb592adcc9ae1c220e2a",
+    "src/pferi/__init__.py": "22ccdeb6a2446b39e66c66f90179a514df2ae1b8833d49ff284deb6282d9a605",
+    "src/pferi/data/core.py": "eba16910b732935e640b5cdea5b4bcf4be0025f7b0ec04069f8f98ece7659e03",
+    "src/pferi/data/resource_audit.py": "a9184128f5317e9bd22f3f3a8a51f3d4cc52643f870dc20b0790bec087173059",
+    "src/pferi/mask_qa/__init__.py": "3e91c130a35c5ef0390e44b0bf3e39240113db9e5ca061c9b5eb5c545f3085ac",
+    "src/pferi/mask_qa/qa.py": "69df01f225b74d1289a78e9b4aa24d114680a698697becdaf19c1832de31d52b",
+    "src/pferi/pairs.py": "4ebb9c7dac53c0d43a83f74c911d6bd7f97515cdae5b9962f3370b5e48f0400e",
+    "src/pferi/pipeline.py": "cdd8aa58211668739571fa4e5c2117cc51a917bca77ce2d3c940d8a1099d3b14",
+    "src/pferi/stage1/measure.py": "12b660a3e592b261566ab3563f085099870142d5655fb4647aa84e4ff40211d4",
+    "src/pferi/validation/audit.py": "a1aeeb6a3321eba62ebc44262c674e7449a99404e094cd046e53546057236879",
+    "src/pferi/validation/identity_comparison.py": "fba972d3169282e952d418e2f6dfbcebdf96b30e1dfba958be671a660e9d9a10",
+    "src/pferi/validation/pair_review.py": "435a5f3c5cdaadc7e7a06b3dc2698f66e8ae5774b5bee407edf03c40de049b70",
+    "src/pferi/validation/region_trial.py": "4a54c2c14c849c612669a99d54ef9e60997d0eaa7ac6430c0151aa0d558e4dbc",
+    "src/pferi/validation/review_assets.py": "2159f0f53297efdc87dd0ebd38aef688776f8035400ffd6c0c04ad075bfbf93c",
+    "src/pferi/vision.py": "d96f83e3ab44e6038901ee6fa7a48053b3d85c95821c19427a9ea3044c4ce4e5",
+    "tests/test_common_matcher.py": "aabaae1b11ab1184dfe140b83acb1d28a01f4ab5764115454a4d79b765b56507",
+    "tests/test_grounding_regions.py": "c725c2dfde4762569ea850398b9d7113f59b60c49bd51ad94f4463519a3ee645",
+    "tests/test_identity_comparison.py": "0f8a6cbc8f96cfff1ad5e32d897051ae07f6639321ea5d55cd8916a047d94a21",
+    "tests/test_m2.py": "8d5aa2d4ff88f48b5303385e4feb3985d6848f465ae267584f825e16554ee9f7",
+    "tests/test_m3_formal_queue.py": "b294a4b9d8202b4f3a2e56d49b03ac95075be5ff94315073285b9797e4ad7931",
+    "tests/test_m3_formal_review.py": "9be9fca2f9fda286cf86fd922b4f576987d51fb5bc6c3660db03557d559bfb37",
+    "tests/test_m3_rehearsal.py": "e0e46d59e9276df6af4e586e5cdbaeef64a477e0831d962552f3c4a49559718f",
+    "tests/test_mask_qa.py": "be2574db04cc49963b1eed5cf1deea92124cb6637842c1c527d3f9487d5b868c",
+    "tests/test_resource_audit.py": "02b82941b79443791a375bc0c62a9cd3bc8a999567f70865ad48606cda8b2d85",
+    "tests/test_review_m3_app.py": "89b50976d7b4a680866ca1f3e2ab14a4f4be1558878325223f6797afd01c9b56"
+  },
+  "copied_at": "2026-10-18T03:06:31.273994+00:00",
+  "destination": "/Users/dshen/Desktop/scientific project/PF-ERI",
+  "mentor_sources": {
+    "local_data/reference/mentor/PF-ERI_Pair-Level_Real-World_Validation_Sarah_Huebner.md": "060c85d3e0d445cbfc697604c7df917e66cb245bd35789682164f3e3753b8109",
+    "local_data/reference/mentor/Sarah-transcript.srt": "7940a9b733bc583cb4efbbe009384a59c9742d81dcd599a25dcc1bfa844c6e0c",
+    "local_data/reference/mentor/Sarah-transcript.txt": "4893b7f36fbde3df9630943f3a7e7866eac4d9b0d36539d35ab8928286ae719d"
+  },
+  "scientific_status": "NO_NEW_MODEL_OR_EVALUATION",
+  "source_branch": "codex/evidence-conditioned-identity",
+  "source_head": "672381b34e2c98b3779c00989888a0412254cd06",
+  "source_is_dirty": true,
+  "source_repository": "/Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI",
+  "source_status": " M README.md\n M prd/002_m3_pair_benchmark.md\n M results/002_m3_pair_benchmark.md\n M scripts/prepare_m3_rehearsal.py\n M scripts/review_m3_pairs.py\n M src/pferi/pairs.py\n M src/pferi/validation/pair_review.py\n M src/pferi/validation/region_trial.py\n M src/pferi/vision.py\n M tests/test_grounding_regions.py\n M tests/test_m3_formal_queue.py\n M tests/test_m3_formal_review.py\n M tests/test_m3_rehearsal.py\n M tests/test_review_m3_app.py\n?? src/pferi/validation/identity_comparison.py\n?? tests/test_common_matcher.py\n?? tests/test_identity_comparison.py\n",
+  "verification": {
+    "atomic_writer_ast_preserved": true,
+    "captured_source_and_original_hashes_verified": 51,
+    "matcher_function_asts_preserved": 10,
+    "original_git_head_and_status_unchanged": true
+  }
+}

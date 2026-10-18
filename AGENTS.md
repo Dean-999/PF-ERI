@@ -1,0 +1,72 @@
+# Repository rules
+
+- Use English exclusively in project files, including documentation, user-interface text, comments, and other authored text. Chat replies may use Chinese. Preserve source data, identifiers, and frozen research artifacts in their original form.
+- README.md is the canonical project-level description.
+- Each major research milestone has exactly one active PRD under prd/ and one canonical result record under results/.
+- Keep goals, definitions, protocols, acceptance criteria, and planned work in the PRD. Keep completed observations, metrics, failures, limitations, and validation evidence in the result record, linked to the exact artifacts. Update the PRD when a result identifies an issue that changes the plan, definition, method, or acceptance criteria; do not append routine result logs to the PRD.
+- Do not create Markdown documents outside README.md, AGENTS.md, the active milestone PRD, and its canonical result record unless a PRD explicitly requires one.
+- Versioning belongs in Git history, not filenames.
+- Do not create filenames containing final, revised, latest, new, v2, v3, fixed, or copy.
+- Before creating a file, decide whether its content belongs in:
+  1. README.md
+  2. AGENTS.md
+  3. the active PRD
+  4. the canonical result record
+  5. code, config, tests, or generated output
+- Do not create empty scaffolding or duplicate files for one scientific task.
+- Do not overwrite frozen research artifacts.
+- Generated outputs must be reproducible from code, config, and source manifest.
+- Formal results may not depend on manually executed notebook state.
+- Notebooks are exploratory only.
+- Source annotations and derived estimates must remain separate.
+- UNKNOWN is a valid scientific state. Missing or unreliable information must not be guessed or silently imputed.
+- Derived fields should record method, status, and version where appropriate.
+- Do not commit the full raw wildlife image dataset.
+- Do not change scientific definitions silently; update the active PRD when definitions change.
+- Prefer one canonical implementation over duplicate scripts. Do not create parallel experimental pipelines without explicit justification.
+- Generate each report programmatically from the same artifact it summarizes.
+- Do not manually edit generated outputs.
+
+## Before creating a file
+
+Ask:
+
+1. Does this belong in README?
+2. Does this belong in AGENTS?
+3. Does this belong in the active PRD?
+4. Does this belong in the canonical result record?
+5. Can this be represented as code, config, test, or generated output?
+
+If yes, do not create another documentation file.
+
+## Reproducibility and scientific integrity
+
+- Record pipeline version, Git commit, generation time, input manifest hash, config hash, and schema version for every formal M2 run.
+- Keep source annotations distinct from algorithmic estimates, including body side and viewpoint.
+- Do not treat current derived metadata as ground truth.
+- Do not convert an unmeasurable value into a negative finding; preserve UNKNOWN and explicit failure states.
+- Freeze definitions and evaluation rules before formal evaluation.
+
+## Code and output conventions
+
+- Keep executable entry points in scripts/ and reusable logic in src/pferi/.
+- Do not put reusable pipeline logic only in a script.
+- Use stable output filenames under outputs/m2/; use Git and run metadata for version history.
+- An audit or report must be generated from the exact output run it summarizes.
+- Keep exploratory work in notebooks/exploratory/ and make no final result depend on notebook execution order.
+
+## graphify
+
+- For structural relationships, dependencies, execution paths, or cross-file questions, use `graphify query "<question>"`, `graphify path "<A>" "<B>"`, or `graphify explain "<concept>"` when `graphify-out/graph.json` exists. Use source files for precise implementation details.
+- Build or refresh the local structural index with `graphify update . --no-cluster` after meaningful code changes when graph freshness matters. This mode avoids additional Markdown reports and does not perform semantic extraction of research images or papers.
+- Keep generated graph artifacts under `graphify-out/`, excluded from Git. If graphify fails or is unavailable, report the limitation and continue with source inspection.
+
+## Clean-project migration
+
+- This is the active PF-ERI repository. The source repository is retained unchanged at /Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI.
+- Keep six fixed deliverables R1-R6 in the active M3 PRD. A trained checkpoint, a functioning system and scientific benefit are separate acceptance states.
+- local_data/history is a preserved source archive, not an active implementation or training reference. Do not edit its annotations, protocols, outputs or captured source.
+- Official identity labels are benchmark references; they are not pair-evidence labels. Missing evidence annotations are not UNKNOWN training targets.
+- Real model loading, inference and training are user-local operations. Supply commands; do not execute them as an agent.
+- Do not create placeholder evidence models or claim that resource migration establishes identity accuracy or evidence validity.
+- Preserve historical input/implementation hashes; do not rewrite them to describe this repository.

@@ -1,0 +1,10 @@
+dataset: CzechLynx
+paths:
+  metadata_csv: local_data/czechlynx/czechlynx_real.csv
+  image_root: local_data/czechlynx
+  exposure: configs/recorded_exposure.json
+  model_cache: local_data/huggingface/hub
+reference_basis: PROVIDER_EXPERT_CURATED
+independent_field_validation: NOT_ESTABLISHED
+historical_access: UNKNOWN
+checkpoint_overlap: UNKNOWN

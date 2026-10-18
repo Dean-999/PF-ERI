@@ -1,0 +1,476 @@
+{
+  "schema_version": "m3.mid_flank.visible_reference_observations.1",
+  "method": "agent_development_native_image_inspection",
+  "recorded_at": "2026-10-11T05:18:38.552999+00:00",
+  "observer": "Codex development inspection of previously exposed images",
+  "independent_validation": false,
+  "model_calls": 0,
+  "protocol": {
+    "coordinate_system": "Native pixel coordinates, origin at upper left; x increases right, y increases down. Original pixels and unscaled crops only; no contrast enhancement.",
+    "scanline_rule": "Mean x of the frozen proposal polygon vertices; fixed by geometry, not selected to obtain a favorable measurement.",
+    "outline_rule": "Record the visible dorsal or ventral trunk/background transition at that scanline as an inclusive descriptive y interval. An occluding limb, the animal foot outline, source mask edge, footer or inferred contour is not a trunk boundary.",
+    "uncertainty_rule": "Bands describe observer localization uncertainty and are not confidence intervals. Unresolved boundaries or proximal attachments have null coordinates and UNKNOWN status. Do not use band midpoints as exact landmarks.",
+    "scope": "The numerical measurement covers a single vertical image section only. The optional proposal_inspection separately records qualitative development checks of the exact full polygon; neither produces a new four-anchor frame, surface mapping, independent reference, or adopted correspondence judgment. The original attachment and dorsal/ventral requirements remain unchanged.",
+    "attachment_inspection_rule": "An optional inspection_box specifies an unscaled native crop around the visible or suspected limb/body transition for checking the stated basis. It is not a landmark coordinate, a set of all admissible anchor positions, a validated anatomical region, or evidence that a predicted point is correct merely because it falls inside. Exact xy and attachment status remain null/UNKNOWN.",
+    "attachment_placement_rule": {
+      "version": "m3.mid_flank.visible_attachment_placement.1",
+      "scope": "Retrospective development inspection of the existing visible proximal limb/body attachment requirement. This is not a validated landmark definition, a skeletal-joint estimate, or a change to frozen human or model protocols.",
+      "inspection_order": "Inspect the original native image and unscaled attachment crops without pose markers or proposal outlines first. Follow the visible limb proximally toward the torso, identify whether its surface can be distinguished from an overlapping limb, and record the visible evidence before inspecting the frozen polygon.",
+      "placement_feature": "A candidate coordinate requires a directly visible surface demarcation between that limb and the torso with an identifiable proximal termination at the limb/body transition. The termination and its anatomical relation must both be checkable in the native image. A coat marking or skin fold alone does not establish that relation.",
+      "placement_record": "Only a supported termination may receive a native x/y observation, with an evidence crop and explicit localization uncertainty. Serialized coordinate precision is not anatomical precision. Continuous coat without a separating boundary, multiple plausible terminations, blur, washout, occlusion, truncation, or unresolved limb attribution leaves status UNKNOWN and xy null. This fixed diagnostic has no supported terminations and retains only UNKNOWN/null attachments.",
+      "excluded_proxies": "Do not substitute the center of an inspection window, a band midpoint, the belly/limb silhouette notch, a hidden joint, an averaged pose point, a matching marking, or a point-name synonym for the required attachment. A silhouette-notch landmark would be a separately defined proxy requiring its own applicability validation.",
+      "review_requirement": "A supported point requires another assessor to identify the same visible feature under this rule and check its limb/body relation. Agent agreement alone is not independent human reference validation. Disagreement remains unresolved; do not average candidate coordinates."
+    },
+    "proposal_inspection_rule": "Inspect the exact frozen four-vertex polygon on the original image, then compare an unscaled raw context crop with an outline-only view of the same crop. The native inspection rectangle must contain every polygon vertex. Record visible_location, marking detail and whole-polygon trunk containment separately as yes/no/UNKNOWN with image-specific evidence. An observable marking arrangement does not establish exact anatomical location, and a scanline gap or broad-box containment does not establish whole-polygon containment. A no requires directly observed contradictory anatomy; uncertainty is not a negative. This is development evidence, not an independent reference or an automatic adoption input.",
+    "pair_inspection_rule": "Compare the two fixed polygons using supported limb/body attachments and trunk boundaries, separately attributed source-side context, and explicit same-local-position evidence. Neither matching broad region/side labels nor similar markings establish exact correspondence. Shared extent requires a comparable arrangement within an established corresponding surface area. For the exact machine subpatches of both case_002 and pilot_003, development correspondence and common_extent remain UNKNOWN because exact per-image attachment-relative positions are unresolved. Frozen broad-patch source judgments are unchanged, including case_002 correspondence=yes and common_extent=yes."
+  },
+  "records": [
+    {
+      "case_id": "case_002",
+      "image_role": "a",
+      "image_path": "outputs/m3/pair_reference/case_reference/pair_review/review/pair_002_a.png",
+      "image_sha256": "10b8b5eb30a7a0a66208a19d85f4141de398d7b73eeda6909736d7e343657aab",
+      "native_size": [
+        697,
+        697
+      ],
+      "scan_x": 305.24199426144025,
+      "evidence_crop_box": [
+        205,
+        100,
+        405,
+        570
+      ],
+      "dorsal": {
+        "status": "OBSERVED_BAND",
+        "y_interval": [
+          180,
+          202
+        ],
+        "basis": "The dorsal fur-to-background transition crosses this native scanline near y=190; softness is represented by the band."
+      },
+      "ventral": {
+        "status": "UNKNOWN",
+        "y_interval": null,
+        "basis": "The near forelimb occupies this scanline below the trunk; the foot silhouette is not an observable ventral trunk boundary."
+      },
+      "fore_attachment": {
+        "status": "UNKNOWN",
+        "xy": null,
+        "basis": "The window shows the near forelimb merging into the lateral trunk; fur markings and the adjacent interlimb edge are visible, but they do not select a unique proximal surface point.",
+        "inspection_box": [
+          270,
+          270,
+          435,
+          460
+        ]
+      },
+      "hind_attachment": {
+        "status": "UNKNOWN",
+        "xy": null,
+        "basis": "The window shows the haunch continuing into the hindlimb and the edge toward the interlimb gap; no unique proximal attachment point or named-side landmark is established.",
+        "inspection_box": [
+          100,
+          235,
+          275,
+          455
+        ]
+      },
+      "body_side": "UNKNOWN",
+      "proposal_inspection": {
+        "polygon_xy": [
+          [
+            338.5001190375864,
+            381.912268772122
+          ],
+          [
+            258.1080422794118,
+            375.72826286764706
+          ],
+          [
+            271.9838694852942,
+            195.3425091911765
+          ],
+          [
+            352.3759462434688,
+            201.52651509565143
+          ]
+        ],
+        "inspection_box": [
+          193,
+          130,
+          418,
+          447
+        ],
+        "visible_location": "UNKNOWN",
+        "detail": "yes",
+        "whole_polygon_trunk_containment": "UNKNOWN",
+        "location_basis": "The polygon spans the visible lateral coat from near the dorsal contour toward the continuous lower trunk/near-forelimb field. Both limb/body regions can be inspected, but no unique proximal surface termination is established. Exact attachment-relative mid-flank position remains UNKNOWN despite the separately recorded right-side source annotation.",
+        "detail_basis": "Several marking boundaries and their relative positions are inspectable inside this exact native polygon despite image softness. This supports local detail only, not identity or cross-image correspondence.",
+        "containment_basis": "The upper polygon edge approaches the soft dorsal contour, and the lower part reaches the continuous trunk/limb field. The unresolved proximal demarcations and ventral reference prevent a whole-polygon trunk-only containment judgment."
+      }
+    },
+    {
+      "case_id": "case_002",
+      "image_role": "b",
+      "image_path": "outputs/m3/pair_reference/case_reference/pair_review/review/pair_002_b.png",
+      "image_sha256": "a92656182946cd595fc2b8ab65e93b22cb6b3181a732d1df42cb0909d3112215",
+      "native_size": [
+        833,
+        832
+      ],
+      "scan_x": 384.12125736084187,
+      "evidence_crop_box": [
+        284,
+        150,
+        484,
+        650
+      ],
+      "dorsal": {
+        "status": "OBSERVED_BAND",
+        "y_interval": [
+          206,
+          226
+        ],
+        "basis": "The upper coat-to-background transition is visible near y=216 at this scanline."
+      },
+      "ventral": {
+        "status": "OBSERVED_BAND",
+        "y_interval": [
+          458,
+          484
+        ],
+        "basis": "The lower trunk fur edge above the open interlimb gap is visible near y=470; the band retains fur-edge and blur ambiguity."
+      },
+      "fore_attachment": {
+        "status": "UNKNOWN",
+        "xy": null,
+        "basis": "The proximal forelimb and adjacent lower trunk can be inspected within the window; their continuous coat surface does not supply a unique point label.",
+        "inspection_box": [
+          350,
+          300,
+          540,
+          525
+        ]
+      },
+      "hind_attachment": {
+        "status": "UNKNOWN",
+        "xy": null,
+        "basis": "The haunch-to-hindlimb region and the adjacent belly edge are visible; the window is inspection context, not a verified attachment coordinate.",
+        "inspection_box": [
+          125,
+          255,
+          350,
+          505
+        ]
+      },
+      "body_side": "UNKNOWN",
+      "proposal_inspection": {
+        "polygon_xy": [
+          [
+            412.9518714183381,
+            467.1470496060172
+          ],
+          [
+            312.78133098242876,
+            447.60157830144954
+          ],
+          [
+            355.29064330334563,
+            229.74135265675037
+          ],
+          [
+            455.46118373925503,
+            249.28682396131805
+          ]
+        ],
+        "inspection_box": [
+          247,
+          164,
+          521,
+          533
+        ],
+        "visible_location": "UNKNOWN",
+        "detail": "yes",
+        "whole_polygon_trunk_containment": "UNKNOWN",
+        "location_basis": "The polygon begins below the dorsal contour and extends toward the belly and near forelimb. The continuous proximal surfaces do not establish the exact fore/hind terminations needed to locate all of this polygon within an attachment-based mid-flank frame.",
+        "detail_basis": "Marking boundaries and relative positions can be inspected in the upper and central parts of the exact native polygon. These local observations do not transfer the broader source-patch correspondence label.",
+        "containment_basis": "The lower edge approaches the ventral contour and near-forelimb transition. One scanline has an unresolved ventral gap; without supported limb/trunk demarcations, it does not resolve containment of the complete polygon."
+      }
+    },
+    {
+      "case_id": "pilot_003",
+      "image_role": "a",
+      "image_path": "outputs/m3/independent_pilot/model_batch/pairs/pair_003/inputs/a.png",
+      "image_sha256": "ff43e6e50bdfbcc5fbbdeb9d731b3d418872d50394e6f4038d45370cd03850e4",
+      "native_size": [
+        2005,
+        2005
+      ],
+      "scan_x": 1139.3194994125952,
+      "evidence_crop_box": [
+        1039,
+        600,
+        1239,
+        1530
+      ],
+      "dorsal": {
+        "status": "OBSERVED_BAND",
+        "y_interval": [
+          798,
+          826
+        ],
+        "basis": "The bright upper coat meets the dark background near y=812 at this native scanline; fur and exposure broaden the transition."
+      },
+      "ventral": {
+        "status": "UNKNOWN",
+        "y_interval": null,
+        "basis": "Overexposure merges lower coat and bright ground at this scanline; a ventral trunk location cannot be separated reliably. The recorded footer lies below this ambiguous transition and provides no anatomical reference."
+      },
+      "fore_attachment": {
+        "status": "UNKNOWN",
+        "xy": null,
+        "basis": "The near forelimb-to-body region is in the window, but bright coat and ground merge; a precise proximal surface point is unresolved.",
+        "inspection_box": [
+          325,
+          850,
+          750,
+          1530
+        ]
+      },
+      "hind_attachment": {
+        "status": "UNKNOWN",
+        "xy": null,
+        "basis": "The posterior body/limb field reaches the native right edge and recorded logo; washout and truncation prevent establishing a unique proximal point.",
+        "inspection_box": [
+          1400,
+          1000,
+          2005,
+          1530
+        ]
+      },
+      "body_side": "UNKNOWN",
+      "proposal_inspection": {
+        "polygon_xy": [
+          [
+            851.017060607364,
+            928.3931843599448
+          ],
+          [
+            1383.939051517895,
+            886.3203956038503
+          ],
+          [
+            1427.6219382178263,
+            1439.6369604696454
+          ],
+          [
+            894.6999473072951,
+            1481.7097492257399
+          ]
+        ],
+        "inspection_box": [
+          786,
+          821,
+          1493,
+          1547
+        ],
+        "visible_location": "UNKNOWN",
+        "detail": "UNKNOWN",
+        "whole_polygon_trunk_containment": "UNKNOWN",
+        "location_basis": "The upper polygon lies on the bright lateral coat below the dorsal outline; its lower portion reaches a washed-out lower-body field. The forelimb/body transition is overexposed and the posterior field is truncated, leaving exact attachment-relative position unresolved.",
+        "detail_basis": "Some orange markings are visible, but large white areas merge marking boundaries and lower-patch structure. Native inspection does not establish the necessary detail across the proposed comparison area; retain UNKNOWN rather than inferring absence or recovering detail by enhancement.",
+        "containment_basis": "The lower polygon approaches the blue-white body/ground transition. Washout prevents a checkable complete ventral contour, and neither proximal attachment is supported. Apparent blue regions alone are not adopted as a definite outside-trunk witness."
+      }
+    },
+    {
+      "case_id": "pilot_003",
+      "image_role": "b",
+      "image_path": "outputs/m3/independent_pilot/model_batch/pairs/pair_003/inputs/b.png",
+      "image_sha256": "9d92099261fc978f4088ecf6cf2ad87469142ecd951ee4e420b711b483b7b321",
+      "native_size": [
+        718,
+        717
+      ],
+      "scan_x": 409.9648916289667,
+      "evidence_crop_box": [
+        310,
+        140,
+        510,
+        550
+      ],
+      "dorsal": {
+        "status": "OBSERVED_BAND",
+        "y_interval": [
+          196,
+          222
+        ],
+        "basis": "A diffuse upper trunk-to-background transition crosses this scanline near y=210; the band represents visible blur, not a precise edge."
+      },
+      "ventral": {
+        "status": "OBSERVED_BAND",
+        "y_interval": [
+          374,
+          406
+        ],
+        "basis": "A diffuse lower trunk-to-background transition is visible above the interlimb space near y=390; low contrast requires a broad band."
+      },
+      "fore_attachment": {
+        "status": "UNKNOWN",
+        "xy": null,
+        "basis": "The forelimb/trunk transition is broadly visible, but low contrast and blur prevent a checkable unique attachment point.",
+        "inspection_box": [
+          170,
+          270,
+          375,
+          510
+        ]
+      },
+      "hind_attachment": {
+        "status": "UNKNOWN",
+        "xy": null,
+        "basis": "A hindlimb/trunk transition and adjacent silhouette are visible in the window; blur and low contrast leave its exact proximal point unresolved.",
+        "inspection_box": [
+          460,
+          245,
+          690,
+          510
+        ]
+      },
+      "body_side": "UNKNOWN",
+      "proposal_inspection": {
+        "polygon_xy": [
+          [
+            331.3091413945271,
+            218.94647125441315
+          ],
+          [
+            466.3480923271501,
+            201.44142205944348
+          ],
+          [
+            488.6206418634064,
+            373.25823276770655
+          ],
+          [
+            353.5816909307834,
+            390.7632819626762
+          ]
+        ],
+        "inspection_box": [
+          266,
+          136,
+          554,
+          456
+        ],
+        "visible_location": "UNKNOWN",
+        "detail": "UNKNOWN",
+        "whole_polygon_trunk_containment": "UNKNOWN",
+        "location_basis": "The polygon spans the low-contrast lateral trunk from near the dorsal silhouette toward the lower trunk/forelimb field. The approximate transitions are visible, but blur does not identify unique proximal terminations or exact attachment-relative position.",
+        "detail_basis": "Faint markings occur within the exact polygon, but native contrast and blur do not establish separable boundaries and relative positions for the proposed comparison. This remains UNKNOWN, not a no based on overall image quality.",
+        "containment_basis": "Both upper and lower polygon edges approach soft outline transitions. The existing gap intervals cross zero, and the unresolved attachment demarcations prevent a whole-polygon containment judgment."
+      }
+    }
+  ],
+  "attachment_inspection_recorded_at": "2026-10-11T14:06:44.023878+00:00",
+  "source_reference_context": {
+    "method": "recorded_frozen_patch_annotation_lookup",
+    "scope": "Recorded broad-patch annotations on byte-matched images; these are not new direct observations, verified authorship, point coordinates, or exact machine-child-patch adjudication. Do not adopt their side labels as automatic polygon validation.",
+    "orientation_scope": "Original decoded RGB pixels are preserved in checked packets and model inputs, including case endpoint reassignment; this does not establish whether acquisition images had already been mirrored. Dataset-side/viewpoint and acquisition-mirroring evidence remain UNKNOWN.",
+    "records": [
+      {
+        "case_id": "case_002",
+        "image_role": "a",
+        "reference_file": "outputs/m3/pair_reference/case_reference/pair_review/reference.json",
+        "reference_sha256": "d08ee101acca3a4c0d36c3ac88dc69869edb41cc37b71cfc310f22beaa1823f2",
+        "pair_ref": "pair_002",
+        "image_ref": "pair_002_a",
+        "patch_ref": "pair_002_p001",
+        "recorded_patch_side": "right",
+        "source_bbox": [
+          110,
+          168,
+          502,
+          421
+        ],
+        "source_region": "mid_flank",
+        "recorded_method": "human_case_pair_reference",
+        "recorded_reviewer": "human_reviewer_1",
+        "recorded_reviewed_at": "2026-10-05T03:14:53.040133+00:00",
+        "reference_status": "FROZEN",
+        "reference_protocol": "m3.pair.case.reference.1",
+        "machine_box_contained_in_source_box": true
+      },
+      {
+        "case_id": "case_002",
+        "image_role": "b",
+        "reference_file": "outputs/m3/pair_reference/case_reference/pair_review/reference.json",
+        "reference_sha256": "d08ee101acca3a4c0d36c3ac88dc69869edb41cc37b71cfc310f22beaa1823f2",
+        "pair_ref": "pair_002",
+        "image_ref": "pair_002_b",
+        "patch_ref": "pair_002_p002",
+        "recorded_patch_side": "right",
+        "source_bbox": [
+          155,
+          206,
+          609,
+          469
+        ],
+        "source_region": "mid_flank",
+        "recorded_method": "human_case_pair_reference",
+        "recorded_reviewer": "human_reviewer_1",
+        "recorded_reviewed_at": "2026-10-05T03:14:53.040133+00:00",
+        "reference_status": "FROZEN",
+        "reference_protocol": "m3.pair.case.reference.1",
+        "machine_box_contained_in_source_box": true
+      },
+      {
+        "case_id": "pilot_003",
+        "image_role": "a",
+        "reference_file": "outputs/m3/independent_pilot/pair_review/reference.json",
+        "reference_sha256": "ca17066ef31fd3b37c0e93d8e34eb492257378dd5c1dd4f8d16dd05bd669ccd4",
+        "pair_ref": "pair_003",
+        "image_ref": "pair_003_a",
+        "patch_ref": "pair_003_p001",
+        "recorded_patch_side": "left",
+        "source_bbox": [
+          646,
+          808,
+          1566,
+          1429
+        ],
+        "source_region": "mid_flank",
+        "recorded_method": "human_blind_pilot_pair_reference",
+        "recorded_reviewer": "human_reviewer_1",
+        "recorded_reviewed_at": "2026-10-07T15:16:26.747429+00:00",
+        "reference_status": "FROZEN",
+        "reference_protocol": "m3.pair.independent.pilot.1",
+        "machine_box_contained_in_source_box": false
+      },
+      {
+        "case_id": "pilot_003",
+        "image_role": "b",
+        "reference_file": "outputs/m3/independent_pilot/pair_review/reference.json",
+        "reference_sha256": "ca17066ef31fd3b37c0e93d8e34eb492257378dd5c1dd4f8d16dd05bd669ccd4",
+        "pair_ref": "pair_003",
+        "image_ref": "pair_003_b",
+        "patch_ref": "pair_003_p002",
+        "recorded_patch_side": "left",
+        "source_bbox": [
+          284,
+          227,
+          452,
+          379
+        ],
+        "source_region": "mid_flank",
+        "recorded_method": "human_blind_pilot_pair_reference",
+        "recorded_reviewer": "human_reviewer_1",
+        "recorded_reviewed_at": "2026-10-07T15:16:26.747429+00:00",
+        "reference_status": "FROZEN",
+        "reference_protocol": "m3.pair.independent.pilot.1",
+        "machine_box_contained_in_source_box": false
+      }
+    ]
+  },
+  "proposal_inspection_recorded_at": "2026-10-11T14:54:34.328057+00:00"
+}

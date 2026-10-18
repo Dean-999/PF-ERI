@@ -1,0 +1,929 @@
+{
+  "retrieved_at": "2026-10-09T16:18:14.610812+00:00",
+  "scope": "targeted title resolution, first three Crossref results per query",
+  "records": [
+    {
+      "query": "Spatial capture recapture with partial identity an application to camera traps",
+      "endpoint": "https://api.crossref.org/works?query.bibliographic=Spatial+capture+recapture+with+partial+identity+an+application+to+camera+traps&rows=3&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype",
+      "status": "ok",
+      "total_results": 3088531,
+      "items": [
+        {
+          "DOI": "10.1101/056804",
+          "title": [
+            "Spatial Capture-Recapture with Partial Identity: An Application to Camera Traps"
+          ],
+          "author": [
+            {
+              "given": "Ben C.",
+              "family": "Augustine",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "J. Andrew",
+              "family": "Royle",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Marcella J.",
+              "family": "Kelly",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Christopher B.",
+              "family": "Satter",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Robert S.",
+              "family": "Alonso",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Erin E.",
+              "family": "Boydston",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Kevin R.",
+              "family": "Crooks",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2016,
+                6,
+                3
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1101/056804",
+          "type": "posted-content"
+        },
+        {
+          "DOI": "10.1214/17-aoas1091",
+          "title": [
+            "Spatial capture–recapture with partial identity: An application to camera traps"
+          ],
+          "author": [
+            {
+              "given": "Ben C.",
+              "family": "Augustine",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "J. Andrew",
+              "family": "Royle",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Marcella J.",
+              "family": "Kelly",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Christopher B.",
+              "family": "Satter",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Robert S.",
+              "family": "Alonso",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Erin E.",
+              "family": "Boydston",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Kevin R.",
+              "family": "Crooks",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2018,
+                3,
+                1
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1214/17-aoas1091",
+          "type": "journal-article"
+        },
+        {
+          "DOI": "10.7717/peerj.10634/supp-2",
+          "title": [
+            "Supplemental Information 2: The arrangement of camera traps, capture-recapture locations, and the tracks of tiger and leopard detected in camera traps."
+          ],
+          "URL": "https://doi.org/10.7717/peerj.10634/supp-2",
+          "type": "component"
+        }
+      ]
+    },
+    {
+      "query": "An improved architecture for part based animal re identification through semantic segmentation distillation",
+      "endpoint": "https://api.crossref.org/works?query.bibliographic=An+improved+architecture+for+part+based+animal+re+identification+through+semantic+segmentation+distillation&rows=3&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype",
+      "status": "ok",
+      "total_results": 602995,
+      "items": [
+        {
+          "DOI": "10.1109/wacv61042.2026.00512",
+          "title": [
+            "An improved architecture for part-based animal re-identification through semantic segmentation distillation"
+          ],
+          "author": [
+            {
+              "given": "Eugênio Dias Ribeiro",
+              "family": "Neto",
+              "sequence": "first",
+              "affiliation": [
+                {
+                  "name": "Univ Montpellier,LIRMM,France"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Marc",
+              "family": "Chaumont",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Univ Montpellier,LIRMM,France"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Gérard",
+              "family": "Subsol",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Univ Montpellier,LIRMM,France"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Michel",
+              "family": "de Garine-Wichatitsky",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "CIRAD,France"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Hélène",
+              "family": "Guis",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "CIRAD,France"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2026,
+                3,
+                6
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1109/wacv61042.2026.00512",
+          "type": "proceedings-article"
+        },
+        {
+          "DOI": "10.47749/t/unicamp.2019.1089406",
+          "title": [
+            "Improved person re-identification through semantic parsing and saliency maps"
+          ],
+          "author": [
+            {
+              "given": "Edgar",
+              "family": "Rodolfo Quispe Condori",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            }
+          ],
+          "URL": "https://doi.org/10.47749/t/unicamp.2019.1089406",
+          "type": "dissertation"
+        },
+        {
+          "DOI": "10.1016/j.engappai.2025.111384",
+          "title": [
+            "Person re-identification based on an improved DeepLabv3+ semantic segmentation network"
+          ],
+          "author": [
+            {
+              "ORCID": "https://orcid.org/0000-0003-2367-1934",
+              "authenticated-orcid": false,
+              "given": "Fuzhen",
+              "family": "Zhu",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Donglin",
+              "family": "Li",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Huiling",
+              "family": "Li",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Yong",
+              "family": "Liu",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Bing",
+              "family": "Zhu",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2025,
+                10
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1016/j.engappai.2025.111384",
+          "type": "journal-article"
+        }
+      ]
+    },
+    {
+      "query": "When High Quality Face Images Match Poorly",
+      "endpoint": "https://api.crossref.org/works?query.bibliographic=When+High+Quality+Face+Images+Match+Poorly&rows=3&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype",
+      "status": "ok",
+      "total_results": 5639701,
+      "items": [
+        {
+          "DOI": "10.1109/fg.2011.5771460",
+          "title": [
+            "When high-quality face images match poorly"
+          ],
+          "author": [
+            {
+              "given": "J. Ross",
+              "family": "Beveridge",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "P. Jonathon",
+              "family": "Phillips",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Geof H.",
+              "family": "Givens",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Bruce A.",
+              "family": "Draper",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Mohammad Nayeem",
+              "family": "Teli",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "David S.",
+              "family": "Bolme",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2011,
+                3
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1109/fg.2011.5771460",
+          "type": "proceedings-article"
+        },
+        {
+          "DOI": "10.6028/nist.ir.7759",
+          "title": [
+            "When high quality face image match poorly"
+          ],
+          "author": [
+            {
+              "given": "J R",
+              "family": "Beveridge",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "P J",
+              "family": "Phillips",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "G H",
+              "family": "Givens",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "B A",
+              "family": "Draper",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "M N",
+              "family": "Teli",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "D S",
+              "family": "Bolme",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2011
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.6028/nist.ir.7759",
+          "type": "report"
+        },
+        {
+          "DOI": "10.7763/ijmo.2013.v3.328",
+          "title": [
+            "A Research on the Location for Illumination Component of Poorly Illuminated Face Images in Fourier Spectrum"
+          ],
+          "author": [
+            {
+              "given": "Pin Yang",
+              "family": "Tan",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Haidi",
+              "family": "Ibrahim",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2013
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.7763/ijmo.2013.v3.328",
+          "type": "journal-article"
+        }
+      ]
+    },
+    {
+      "query": "CNN Based Flank Predictor for Quadruped Animal Species",
+      "endpoint": "https://api.crossref.org/works?query.bibliographic=CNN+Based+Flank+Predictor+for+Quadruped+Animal+Species&rows=3&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype",
+      "status": "ok",
+      "total_results": 8457823,
+      "items": [
+        {
+          "DOI": "10.1049/cvi2.70024",
+          "title": [
+            "CNN‐Based Flank Predictor for Quadruped Animal Species"
+          ],
+          "author": [
+            {
+              "ORCID": "https://orcid.org/0000-0002-7054-3989",
+              "authenticated-orcid": false,
+              "given": "Vanessa",
+              "family": "Suessle",
+              "sequence": "first",
+              "affiliation": [
+                {
+                  "name": "Department of Computer Science University of Applied Sciences Darmstadt  Darmstadt Germany"
+                },
+                {
+                  "name": "School of Life Sciences University of KwaZulu‐Natal  Pietermaritzburg South Africa"
+                },
+                {
+                  "name": "Algorithms for Computer Vision, Imaging and Data Analysis Group University of Applied Sciences Darmstadt  Darmstadt Germany"
+                },
+                {
+                  "name": "Data Science Institute European University of Technology  European Union the Netherlands"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Marco",
+              "family": "Heurich",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Department of National Park Monitoring and Animal Management Bavarian Forest National Park  Grafenau Germany"
+                },
+                {
+                  "name": "Department of Wildlife Ecology and Management Faculty of Environment and Natural Resources University of Freiburg  Freiburg Germany"
+                },
+                {
+                  "name": "Faculty of Applied Ecology, Agricultural Sciences and Biotechnology University of Inland Norway  Evenstad Norway"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Colleen T.",
+              "family": "Downs",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "School of Life Sciences University of KwaZulu‐Natal  Pietermaritzburg South Africa"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Andreas",
+              "family": "Weinmann",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Algorithms for Computer Vision, Imaging and Data Analysis Group University of Applied Sciences Darmstadt  Darmstadt Germany"
+                },
+                {
+                  "name": "Data Science Institute European University of Technology  European Union the Netherlands"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Elke",
+              "family": "Hergenroether",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Department of Computer Science University of Applied Sciences Darmstadt  Darmstadt Germany"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2025,
+                1
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1049/cvi2.70024",
+          "type": "journal-article"
+        },
+        {
+          "DOI": "10.1109/access.2020.3002995",
+          "title": [
+            "A CNN-Based RNA N6-Methyladenosine Site Predictor for Multiple Species Using Heterogeneous Features Representation"
+          ],
+          "author": [
+            {
+              "ORCID": "https://orcid.org/0000-0001-8622-4985",
+              "authenticated-orcid": false,
+              "given": "Waleed",
+              "family": "Alam",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "ORCID": "https://orcid.org/0000-0001-5204-5073",
+              "authenticated-orcid": false,
+              "given": "Syed Danish",
+              "family": "Ali",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "ORCID": "https://orcid.org/0000-0001-5678-3479",
+              "authenticated-orcid": false,
+              "given": "Hilal",
+              "family": "Tayara",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "ORCID": "https://orcid.org/0000-0002-1952-0001",
+              "authenticated-orcid": false,
+              "given": "Kil to",
+              "family": "Chong",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2020
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1109/access.2020.3002995",
+          "type": "journal-article"
+        },
+        {
+          "DOI": "10.5220/0013548200003964",
+          "title": [
+            "Behavior Detection of Quadruped Companion Robots Using CNN: Towards Closer Human-Robot Cooperation"
+          ],
+          "author": [
+            {
+              "given": "Piotr",
+              "family": "Artiemjew",
+              "sequence": "first",
+              "affiliation": [
+                {
+                  "name": "Faculty of Mathematics and Computer Science, University of Warmia and Mazury in Olsztyn, Poland"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Karolina",
+              "family": "Krzykowska-Piotrowska",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Faculty of Transport, Warsaw University of Technology, Poland"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "given": "Marek",
+              "family": "Piotrowski",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Faculty of Economic Sciences, University of Warmia and Mazury in Olsztyn, Poland"
+                }
+              ],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2025
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.5220/0013548200003964",
+          "type": "proceedings-article"
+        }
+      ]
+    }
+  ]
+}
