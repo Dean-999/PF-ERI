@@ -1,4 +1,4 @@
-"""Collect independent offline answers without changing their original files."""
+"""Collect independent offline answers and summarize them without editing originals."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ import copy
 import csv
 import hashlib
 import json
+import statistics
 import subprocess
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,10 +18,20 @@ from pferi.data.core import sha256_file, source_path, load_config
 from pferi.data.evidence import (
     _object, _list, _identifier, _finite_number, _reject_constant, _reject_duplicate_keys,
     load_learning_bundle, validate_learning_bundle, summarize_learning_bundle,
+    derive_channel_state,
 )
 from pferi.data.review_materials import load_review_inventory, _crop_image
 from pferi.data.review_page import _public_packet
 from pferi.io import _atomic_write_json
+
+
+SUMMARY_SCHEMA_VERSION = "pferi.review_summary.1"
+SUMMARY_METHOD_VERSION = "pferi.review_answers_summary.1"
+COMPONENT_FIELDS = (
+    "visibility_a", "detail_a", "visibility_b", "detail_b", "same_side", "common_extent",
+)
+COMPONENT_STATES = ("YES", "NO", "UNKNOWN")
+CHANNEL_STATES = ("USABLE", "UNUSABLE", "UNKNOWN")
 
 
 def _read_json(path):
@@ -116,18 +128,8 @@ def inspect_review_preparation(preparation_folder):
     }
 
 
-def collect_review_answers(preparation_folder, answer_paths, output_folder):
-    """Create a separately bound bundle; never resolve or overwrite judgments."""
-    root, output_folder = Path(preparation_folder), Path(output_folder)
-    if output_folder.exists():
-        raise FileExistsError(f"collection output already exists: {output_folder}")
-    if not output_folder.resolve().is_relative_to((root / "private").resolve()):
-        raise ValueError("collected identity mappings must stay inside the preparation's private directory")
-    if not 1 <= len(answer_paths) <= 2:
-        raise ValueError("collect one or two original independent answer files")
-    preparation, preparation_hash, inventory, bundle, packets = _verified_preparation(root)
-    preparation_path = root / "private" / "preparation.json"
-
+def _map_answer_files(answer_paths, bundle, inventory, packets):
+    """Validate original exports and reconstruct their canonical mapped judgments."""
     cases = {case["case_id"]: case for case in bundle["cases"]}
     seen_assessors, sources = set(), []
     for answer_path in answer_paths:
@@ -184,6 +186,22 @@ def collect_review_answers(preparation_folder, answer_paths, output_folder):
             "session_wall_seconds": session_seconds,
         })
     validate_learning_bundle(bundle, inventory)
+    return sources
+
+
+def collect_review_answers(preparation_folder, answer_paths, output_folder):
+    """Create a separately bound bundle; never resolve or overwrite judgments."""
+    root, output_folder = Path(preparation_folder), Path(output_folder)
+    if output_folder.exists():
+        raise FileExistsError(f"collection output already exists: {output_folder}")
+    if not output_folder.resolve().is_relative_to((root / "private").resolve()):
+        raise ValueError("collected identity mappings must stay inside the preparation's private directory")
+    if not 1 <= len(answer_paths) <= 2:
+        raise ValueError("collect one or two original independent answer files")
+    preparation, preparation_hash, inventory, bundle, packets = _verified_preparation(root)
+    preparation_path = root / "private" / "preparation.json"
+
+    sources = _map_answer_files(answer_paths, bundle, inventory, packets)
     output_folder.mkdir(parents=True, exist_ok=False)
     output_path = output_folder / "learning.json"
     _atomic_write_json(bundle, output_path)
@@ -200,3 +218,309 @@ def collect_review_answers(preparation_folder, answer_paths, output_folder):
     }
     _atomic_write_json(receipt, output_folder / "collection.json")
     return receipt
+
+
+def _flat_components(components):
+    return {
+        "visibility_a": components["a"]["visibility"],
+        "detail_a": components["a"]["detail"],
+        "visibility_b": components["b"]["visibility"],
+        "detail_b": components["b"]["detail"],
+        "same_side": components["same_side"],
+        "common_extent": components["common_extent"],
+    }
+
+
+def _distribution(values, categories):
+    counts = Counter(values)
+    return {category: counts[category] for category in categories}
+
+
+def _fraction(numerator, denominator):
+    return numerator / denominator if denominator else None
+
+
+def _agreement_summary(cases, assessor_ids):
+    left_id, right_id = assessor_ids
+    component_matches = dict.fromkeys(COMPONENT_FIELDS, 0)
+    state_matches = 0
+    all_component_matches = 0
+    located_detail_matches = 0
+    located_detail_denominator = 0
+    complete_pairs = 0
+    for case in cases:
+        left, right = (case["assessors"][assessor] for assessor in (left_id, right_id))
+        if left["status"] != "COMPLETE" or right["status"] != "COMPLETE":
+            continue
+        complete_pairs += 1
+        left_components = _flat_components(left["components"])
+        right_components = _flat_components(right["components"])
+        for field in COMPONENT_FIELDS:
+            component_matches[field] += left_components[field] == right_components[field]
+        all_component_matches += left_components == right_components
+        for side in ("a", "b"):
+            if left["components"][side]["visibility"] == right["components"][side]["visibility"] == "YES":
+                located_detail_denominator += 1
+                located_detail_matches += left["components"][side]["detail"] == right["components"][side]["detail"]
+        state_matches += left["derived_channel_state"] == right["derived_channel_state"]
+
+    denominator = complete_pairs
+    component_counts = {
+        field: {
+            "exact_matches": count,
+            "denominator": denominator,
+            "agreement_fraction": _fraction(count, denominator),
+        }
+        for field, count in component_matches.items()
+    }
+    pooled_matches = sum(component_matches.values())
+    return {
+        "eligible_complete_pair_cases": complete_pairs,
+        "all_six_components_agree_cases": all_component_matches,
+        "components": component_counts,
+        "image_components": {
+            name: {
+                "exact_matches": component_matches[f"{name}_a"] + component_matches[f"{name}_b"],
+                "denominator": denominator * 2,
+                "agreement_fraction": _fraction(
+                    component_matches[f"{name}_a"] + component_matches[f"{name}_b"], denominator * 2,
+                ),
+            }
+            for name in ("visibility", "detail")
+        },
+        "detail_when_both_regions_located": {
+            "exact_matches": located_detail_matches,
+            "denominator": located_detail_denominator,
+            "agreement_fraction": _fraction(located_detail_matches, located_detail_denominator),
+        },
+        "pooled_components": {
+            "exact_matches": pooled_matches,
+            "denominator": denominator * len(COMPONENT_FIELDS),
+            "agreement_fraction": _fraction(pooled_matches, denominator * len(COMPONENT_FIELDS)),
+        },
+        "derived_judgment_state_agreement": {
+            "exact_matches": state_matches,
+            "denominator": denominator,
+            "agreement_fraction": _fraction(state_matches, denominator),
+            "interpretation": "agreement between independently derived judgment states; not adjudicated truth",
+        },
+    }
+
+
+def summarize_review_answers(collection_folder):
+    """Verify a collected qualification bundle and describe raw assessor judgments."""
+    collection_root = Path(collection_folder).resolve()
+    receipt_path = collection_root / "collection.json"
+    receipt, receipt_hash = _read_json(receipt_path)
+    _object(receipt, {
+        "schema_version", "generated_at", "git_commit", "preparation_path",
+        "preparation_sha256", "answers", "learning_bundle", "automatic_resolution",
+    }, "collection receipt")
+    if receipt["schema_version"] != "pferi.review_collection.1":
+        raise ValueError("unsupported review collection schema")
+    if receipt["automatic_resolution"] is not False:
+        raise ValueError("review collection must record automatic_resolution=false")
+    _identifier(receipt["generated_at"], "collection.generated_at")
+    _identifier(receipt["git_commit"], "collection.git_commit")
+    preparation_path = Path(_identifier(receipt["preparation_path"], "collection.preparation_path"))
+    if not preparation_path.is_absolute() or preparation_path.name != "preparation.json" or preparation_path.parent.name != "private":
+        raise ValueError("collection preparation_path must name a private preparation.json")
+    preparation_root = preparation_path.parent.parent
+    private_root = preparation_root / "private"
+    if not collection_root.is_relative_to(private_root.resolve()):
+        raise ValueError("collection must remain inside the preparation's private directory")
+    if str(preparation_path.resolve()) != receipt["preparation_path"]:
+        raise ValueError("collection preparation_path must be canonical")
+
+    preparation, preparation_hash, inventory, empty_bundle, packets = _verified_preparation(preparation_root)
+    if preparation_hash != receipt["preparation_sha256"]:
+        raise ValueError("collection preparation binding changed")
+
+    _object(receipt["learning_bundle"], {"path", "sha256"}, "collection.learning_bundle")
+    bundle_path = _bound_file(collection_root, receipt["learning_bundle"])
+    bundle, bundle_hash = _read_json(bundle_path)
+    validate_learning_bundle(bundle, inventory)
+    if sha256_file(bundle_path) != bundle_hash:
+        raise ValueError(f"learning bundle changed while reading: {bundle_path}")
+
+    answer_records = _list(receipt["answers"], "collection.answers", nonempty=True)
+    if len(answer_records) > 2:
+        raise ValueError("collection may bind one or two original answer files")
+    answer_paths = []
+    for index, record in enumerate(answer_records):
+        _object(record, {"path", "sha256", "assessor_id", "packet_id", "session_wall_seconds"}, f"collection.answers[{index}]")
+        answer_path = Path(_identifier(record["path"], f"collection.answers[{index}].path"))
+        if not answer_path.is_absolute():
+            raise ValueError("collected original answer paths must be absolute")
+        _identifier(record["assessor_id"], f"collection.answers[{index}].assessor_id")
+        _identifier(record["packet_id"], f"collection.answers[{index}].packet_id")
+        _finite_number(record["session_wall_seconds"], f"collection.answers[{index}].session_wall_seconds")
+        if not isinstance(record["sha256"], str) or sha256_file(answer_path) != record["sha256"]:
+            raise ValueError(f"original answer binding changed: {answer_path}")
+        answer_paths.append(answer_path)
+
+    expected_bundle = copy.deepcopy(empty_bundle)
+    mapped_sources = _map_answer_files(answer_paths, expected_bundle, inventory, packets)
+    if mapped_sources != answer_records:
+        raise ValueError("collection receipt answer records disagree with the original answer files")
+    if expected_bundle != bundle:
+        raise ValueError("collected learning bundle disagrees with canonical mappings from original answers")
+
+    assessor_ids = sorted(packets)
+    display_numbers = {
+        assessor: {
+            case["case_id"]: index
+            for index, case in enumerate(packet["cases"], 1)
+        }
+        for assessor, (packet, _) in packets.items()
+    }
+    answer_sources = {source["assessor_id"]: source for source in mapped_sources}
+    image_by_id = {image["image_id"]: image for image in inventory["images"]}
+    case_records = []
+    for case in bundle["cases"]:
+        source = image_by_id[case["images"]["a"]["image_id"]]["source"]
+        reference = case["identity_reference"]
+        provider_class = reference["label"] if reference["status"] == "PROVIDER_LABEL" else reference["status"]
+        raw_by_assessor = {judgment["assessor_id"]: judgment for judgment in case["judgments"]}
+        assessor_records = {}
+        for assessor in assessor_ids:
+            judgment = raw_by_assessor.get(assessor)
+            if judgment is None:
+                assessor_records[assessor] = {
+                    "displayed_case_number": display_numbers[assessor].get(case["case_id"]),
+                    "status": "MISSING", "prior_exposure": None, "elapsed_seconds": None,
+                    "components": None, "reason": None, "derived_channel_state": None,
+                }
+                continue
+            components = judgment["components"]
+            assessor_records[assessor] = {
+                "displayed_case_number": display_numbers[assessor].get(case["case_id"]),
+                "status": judgment["status"], "prior_exposure": judgment["prior_exposure"],
+                "elapsed_seconds": judgment["elapsed_seconds"], "components": components,
+                "reason": judgment["reason"],
+                "derived_channel_state": derive_channel_state(components) if components is not None else None,
+            }
+        if all(assessor_records[assessor]["status"] == "COMPLETE" for assessor in assessor_ids):
+            flat = {assessor: _flat_components(assessor_records[assessor]["components"]) for assessor in assessor_ids}
+            differences = [field for field in COMPONENT_FIELDS if flat[assessor_ids[0]][field] != flat[assessor_ids[1]][field]]
+        else:
+            differences = None
+        case_records.append({
+            "case_id": case["case_id"], "source": source,
+            "technical_failure": case["technical_failure"],
+            "provider_reference_status": reference["status"],
+            "provider_reference_class": provider_class,
+            "assessors": assessor_records,
+            "component_differences": differences,
+        })
+
+    assessor_summaries = {}
+    complete_judgment_count = 0
+    image_visibility, image_detail = [], []
+    pair_components = {field: [] for field in COMPONENT_FIELDS[4:]}
+    unknown_detail_context = {"structural_unlocated": 0, "located_visibility_yes": 0}
+    for assessor in assessor_ids:
+        records = [case["assessors"][assessor] for case in case_records]
+        judgments = [record for record in records if record["status"] != "MISSING"]
+        complete = [record for record in records if record["status"] == "COMPLETE"]
+        complete_judgment_count += len(complete)
+        for record in complete:
+            components = record["components"]
+            for side in ("a", "b"):
+                image_visibility.append(components[side]["visibility"])
+                detail = components[side]["detail"]
+                image_detail.append(detail)
+                if detail == "UNKNOWN":
+                    context = "located_visibility_yes" if components[side]["visibility"] == "YES" else "structural_unlocated"
+                    unknown_detail_context[context] += 1
+            for field in pair_components:
+                pair_components[field].append(components[field])
+        source = answer_sources.get(assessor)
+        elapsed = [record["elapsed_seconds"] for record in judgments]
+        assessor_summaries[assessor] = {
+            "case_counts": {status: sum(record["status"] == status for record in records) for status in ("COMPLETE", "INCOMPLETE", "MISSING")},
+            "prior_exposure_counts": _distribution((record["prior_exposure"] for record in judgments), COMPONENT_STATES),
+            "component_label_counts": {
+                field: _distribution(
+                    (_flat_components(record["components"])[field] for record in complete),
+                    COMPONENT_STATES,
+                )
+                for field in COMPONENT_FIELDS
+            },
+            "derived_channel_state_counts": _distribution(
+                (record["derived_channel_state"] for record in complete), CHANNEL_STATES,
+            ),
+            "session_wall_seconds": source["session_wall_seconds"] if source else None,
+            "per_case_elapsed_seconds": {
+                "judgment_count": len(elapsed),
+                "sum": sum(elapsed),
+                "median": statistics.median(elapsed) if elapsed else None,
+            },
+        }
+
+    strata = {}
+    for case in case_records:
+        key = (case["source"], case["provider_reference_class"])
+        strata.setdefault(key, []).append(case)
+    stratified = []
+    for (source, provider_class), cases in sorted(strata.items()):
+        stratified.append({
+            "source": source,
+            "provider_reference_class": provider_class,
+            "case_count": len(cases),
+            "assessor_case_counts": {
+                assessor: {
+                    status: sum(case["assessors"][assessor]["status"] == status for case in cases)
+                    for status in ("COMPLETE", "INCOMPLETE", "MISSING")
+                }
+                for assessor in assessor_ids
+            },
+            "agreement": _agreement_summary(cases, assessor_ids),
+        })
+
+    agreement = _agreement_summary(case_records, assessor_ids)
+    return {
+        "schema_version": SUMMARY_SCHEMA_VERSION,
+        "method_version": SUMMARY_METHOD_VERSION,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "git_commit": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[3], text=True,
+        ).strip(),
+        "collection_generated_at": receipt["generated_at"],
+        "collection_git_commit": receipt["git_commit"],
+        "raw_mapping_verified": True,
+        "automatic_adjudication": False,
+        "interpretation": {
+            "agreement_eligibility": "only pairs with two COMPLETE raw judgments; missing and incomplete cases are excluded",
+            "derived_channel_state": "computed separately from each COMPLETE raw judgment; not adjudicated truth",
+            "provider_reference_class": "official identity-reference class; not an evidence judgment or training label",
+            "strata": "descriptive counts only; one case per stratum does not establish precision",
+            "formal_evaluation": False,
+        },
+        "input_hashes": {
+            "collection_receipt": receipt_hash,
+            "preparation": preparation_hash,
+            "preparation_inputs": {name: binding["sha256"] for name, binding in preparation["inputs"].items()},
+            "learning_bundle": bundle_hash,
+            "original_answers": {
+                source["assessor_id"]: source["sha256"] for source in mapped_sources
+            },
+        },
+        "assessors": assessor_summaries,
+        "learning": summarize_learning_bundle(bundle, inventory),
+        "agreement": agreement,
+        "aggregate_distributions": {
+            "complete_raw_judgments": complete_judgment_count,
+            "images": {
+                "visibility": _distribution(image_visibility, COMPONENT_STATES),
+                "detail": _distribution(image_detail, COMPONENT_STATES),
+                "unknown_detail_by_context": unknown_detail_context,
+            },
+            "pair_components": {
+                field: _distribution(values, COMPONENT_STATES)
+                for field, values in pair_components.items()
+            },
+        },
+        "source_provider_strata": stratified,
+        "cases": case_records,
+    }

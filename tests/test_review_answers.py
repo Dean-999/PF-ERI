@@ -1,5 +1,7 @@
 import copy
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -7,7 +9,9 @@ from PIL import Image
 
 from pferi.data.core import load_config
 from pferi.data.evidence import load_learning_bundle, evidence_target, summarize_learning_bundle
-from pferi.data.review_answers import collect_review_answers, inspect_review_preparation
+from pferi.data.review_answers import (
+    collect_review_answers, inspect_review_preparation, summarize_review_answers,
+)
 from pferi.data.review_materials import prepare_qualification, load_review_inventory
 from test_review_materials import _fixture
 
@@ -115,3 +119,137 @@ def test_inspection_rejects_native_source_changes(tmp_path):
     pixels.save(source)
     with pytest.raises(ValueError, match="native source/crop binding changed"):
         inspect_review_preparation(root)
+
+
+def _collect(tmp_path):
+    _, root, answer_paths, _ = _review(tmp_path)
+    output = root / "private/collected"
+    collect_review_answers(root, answer_paths, output)
+    return root, output, answer_paths
+
+
+def _write_canonical_answer(path, order, components):
+    answers = json.loads(path.read_text(encoding="utf-8"))
+    answers["judgments"][0]["components"] = {
+        "a": components[order["a"]], "b": components[order["b"]],
+        "same_side": components["same_side"],
+        "common_extent": components["common_extent"],
+    }
+    path.write_text(json.dumps(answers), encoding="utf-8")
+
+
+def test_summary_verifies_mapping_and_reports_only_complete_pair_agreement(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "pferi.data.review_materials.random.SystemRandom.shuffle",
+        lambda self, items: items.reverse(),
+    )
+    _, root, paths, _ = _review(tmp_path)
+    preparation = json.loads((root / "private/preparation.json").read_text(encoding="utf-8"))
+    bundle = json.loads((root / "private/learning.json").read_text(encoding="utf-8"))
+    case_id = bundle["cases"][0]["case_id"]
+    components_a = {
+        "a": {"visibility": "YES", "detail": "YES", "region": [0.1, 0.2, 0.6, 0.8]},
+        "b": {"visibility": "YES", "detail": "YES", "region": [0.2, 0.1, 0.9, 0.7]},
+        "same_side": "YES", "common_extent": "YES",
+    }
+    components_b = {
+        "a": {"visibility": "YES", "detail": "UNKNOWN", "region": [0.1, 0.2, 0.6, 0.8]},
+        "b": {"visibility": "NO", "detail": "UNKNOWN", "region": None},
+        "same_side": "YES", "common_extent": "NO",
+    }
+    for assessor, components in (("assessor_a", components_a), ("assessor_b", components_b)):
+        order = preparation["packets"][assessor]["image_order"][case_id]
+        _write_canonical_answer(paths[0] if assessor == "assessor_a" else paths[1], order, components)
+
+    output = root / "private/collected"
+    collect_review_answers(root, paths, output)
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    summary = summarize_review_answers(output)
+    packet = json.loads((root / "assessor_a/packet.json").read_text(encoding="utf-8"))
+
+    assert summary["raw_mapping_verified"] is True
+    assert summary["automatic_adjudication"] is False
+    assert summary["interpretation"]["formal_evaluation"] is False
+    assert summary["assessors"]["assessor_a"]["case_counts"] == {
+        "COMPLETE": 1, "INCOMPLETE": 1, "MISSING": 4,
+    }
+    assert summary["assessors"]["assessor_b"]["case_counts"] == {
+        "COMPLETE": 1, "INCOMPLETE": 0, "MISSING": 5,
+    }
+    assert summary["assessors"]["assessor_a"]["prior_exposure_counts"] == {
+        "YES": 0, "NO": 1, "UNKNOWN": 1,
+    }
+    assert summary["assessors"]["assessor_a"]["per_case_elapsed_seconds"] == {
+        "judgment_count": 2, "sum": 100, "median": 50.0,
+    }
+    assert summary["assessors"]["assessor_a"]["session_wall_seconds"] == 123.0
+
+    case = next(case for case in summary["cases"] if case["case_id"] == case_id)
+    assert case["assessors"]["assessor_a"]["components"] == components_a
+    assert case["assessors"]["assessor_b"]["components"] == components_b
+    assert case["assessors"]["assessor_a"]["displayed_case_number"] == next(
+        index for index, packet_case in enumerate(packet["cases"], 1)
+        if packet_case["case_id"] == case_id
+    )
+    assert case["assessors"]["assessor_a"]["reason"] == "synthetic anatomy note"
+    assert case["component_differences"] == ["detail_a", "visibility_b", "detail_b", "common_extent"]
+
+    agreement = summary["agreement"]
+    assert agreement["eligible_complete_pair_cases"] == 1
+    assert agreement["all_six_components_agree_cases"] == 0
+    assert agreement["image_components"]["visibility"] == {
+        "exact_matches": 1, "denominator": 2, "agreement_fraction": 0.5,
+    }
+    assert agreement["image_components"]["detail"]["exact_matches"] == 0
+    assert agreement["detail_when_both_regions_located"] == {
+        "exact_matches": 0, "denominator": 1, "agreement_fraction": 0.0,
+    }
+    assert agreement["components"]["visibility_a"]["exact_matches"] == 1
+    assert agreement["components"]["detail_a"]["exact_matches"] == 0
+    assert agreement["pooled_components"] == {
+        "exact_matches": 2, "denominator": 6, "agreement_fraction": 2 / 6,
+    }
+    assert agreement["derived_judgment_state_agreement"]["denominator"] == 1
+    assert agreement["derived_judgment_state_agreement"]["exact_matches"] == 0
+    assert "not adjudicated truth" in agreement["derived_judgment_state_agreement"]["interpretation"]
+
+    aggregate = summary["aggregate_distributions"]
+    assert aggregate["complete_raw_judgments"] == 2
+    assert aggregate["images"]["detail"] == {"YES": 2, "NO": 0, "UNKNOWN": 2}
+    assert aggregate["images"]["unknown_detail_by_context"] == {
+        "structural_unlocated": 1, "located_visibility_yes": 1,
+    }
+    assert summary["source_provider_strata"]
+    assert summary["learning"]["evidence_reference_states"]["UNADJUDICATED"] == 1
+    assert "one case per stratum does not establish precision" in summary["interpretation"]["strata"]
+    assert all(path.read_bytes() == content for path, content in before.items())
+
+
+def test_summary_zero_support_has_null_agreement_and_cli_prints_json(tmp_path):
+    _, root, paths, _ = _review(tmp_path)
+    output = root / "private/collected"
+    collect_review_answers(root, paths[:1], output)
+    summary = summarize_review_answers(output)
+    assert summary["agreement"]["eligible_complete_pair_cases"] == 0
+    assert summary["agreement"]["components"]["visibility_a"]["denominator"] == 0
+    assert summary["agreement"]["components"]["visibility_a"]["agreement_fraction"] is None
+    assert summary["agreement"]["pooled_components"]["agreement_fraction"] is None
+    assert summary["agreement"]["detail_when_both_regions_located"]["agreement_fraction"] is None
+    assert summary["agreement"]["derived_judgment_state_agreement"]["agreement_fraction"] is None
+
+    script = Path(__file__).resolve().parents[1] / "scripts/prepare_review.py"
+    cli = subprocess.run(
+        [sys.executable, str(script), "summarize", str(output)],
+        check=True, capture_output=True, text=True,
+    )
+    cli_result = json.loads(cli.stdout)
+    assert cli_result["schema_version"] == "pferi.review_summary.1"
+
+
+@pytest.mark.parametrize("artifact", ["answer", "learning"])
+def test_summary_rejects_changed_raw_answer_or_learning_bundle(tmp_path, artifact):
+    root, output, paths = _collect(tmp_path)
+    target = paths[0] if artifact == "answer" else output / "learning.json"
+    target.write_bytes(target.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="binding changed"):
+        summarize_review_answers(output)

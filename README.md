@@ -45,7 +45,7 @@ To validate an explicitly supplied private bundle, run `.venv/bin/python scripts
 
 ### Small independent qualification review
 
-The local preparation is available at `local_data/learning/qualification/`, generated from commit `9f507b2`. Both packets contain six cases, with 12 native crops verified and no preparation failures. The nine assigned identities are DEVELOPMENT for qualification only. All six evidence references remain MISSING until independent answers are collected and qualified; no training/evaluation partition or scientific result has been established. The active exposure ledger records the selected images while the preparation retains its original selection snapshot.
+The local preparation is available at `local_data/learning/qualification/`, generated from commit `9f507b2`. Both packets contain six cases, with 12 native crops verified and no preparation failures. The nine assigned identities are DEVELOPMENT for qualification only. Both returned original exports are bound in `private/collected/collection.json`; each contains six COMPLETE judgments. Independent completion without pre-export discussion or private-reference access was confirmed by the user. All six evidence references remain UNADJUDICATED, with no automatic training targets. Definition/rationale clarification is pending; no training/evaluation partition or scientific utility result has been established. The active exposure ledger records the selected images while the preparation retains its original selection snapshot.
 
 ```sh
 .venv/bin/python scripts/prepare_review.py prepare
@@ -63,6 +63,14 @@ Collect the two original exports into a separate private collection:
 .venv/bin/python scripts/prepare_review.py collect local_data/learning/qualification \
   --answers /absolute/path/to/assessor_a_answers.json /absolute/path/to/assessor_b_answers.json
 ```
+
+Generate a private descriptive summary from the saved collection and hash-verified original exports:
+
+```sh
+.venv/bin/python scripts/prepare_review.py summarize local_data/learning/qualification/private/collected
+```
+
+The read-only command replays the original answer mapping and reports completion, categorical agreement with explicit denominators, structural versus located detail UNKNOWN, assessor-derived channel states, timing and source/provider-class strata. Its JSON contains private case/reference information and verbatim reasons; do not include it in assessor handouts. Missing or incomplete answers do not enter agreement denominators. Agreement, including agreement on UNKNOWN, is not evidence accuracy or automatic adjudication. The command prints JSON to stdout and writes no files; capture it with shell redirection to a fresh file when a saved summary is needed. Do not overwrite a saved report. Original exports at the receipt's recorded paths are required for regeneration. Timing includes displayed/idle time rather than observed attention.
 
 Collection validates packet bindings, maps the randomized display sides back to the canonical pair and retains independent judgments without automatic adjudication. Unstarted, incomplete, explicit UNKNOWN and technical-failure cases remain distinct. The original exports and preparation are unchanged. Qualification observations enter the canonical result record only when that defined stage closes; material preparation does not complete R1.
 

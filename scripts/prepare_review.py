@@ -1,10 +1,12 @@
-"""Prepare or inspect six anonymous qualification pairs and collect offline answers."""
+"""Prepare anonymous qualification pairs, collect offline answers and summarize them."""
 
 import argparse
 import json
 from pathlib import Path
 
-from pferi.data.review_answers import collect_review_answers, inspect_review_preparation
+from pferi.data.review_answers import (
+    collect_review_answers, inspect_review_preparation, summarize_review_answers,
+)
 from pferi.data.review_materials import prepare_qualification, register_qualification_exposure
 
 
@@ -15,7 +17,7 @@ def main(argv=None):
     prepare = commands.add_parser("prepare", help="create one preparation; refuses to overwrite")
     prepare.add_argument("--config", type=Path, default=root / "configs/resources.yaml")
     prepare.add_argument("--output", type=Path, default=root / "local_data/learning/qualification")
-    for command in ("inspect", "record-exposure", "collect"):
+    for command in ("inspect", "record-exposure", "collect", "summarize"):
         sub = commands.add_parser(command)
         sub.add_argument("folder", type=Path)
         if command == "collect":
@@ -35,6 +37,8 @@ def main(argv=None):
             "historical_access": record["historical_access"],
             "checkpoint_overlap": record["checkpoint_overlap"],
         }
+    elif args.command == "summarize":
+        result = summarize_review_answers(args.folder)
     else:
         output = args.output or args.folder / "private/collected"
         receipt = collect_review_answers(args.folder, args.answers, output)
