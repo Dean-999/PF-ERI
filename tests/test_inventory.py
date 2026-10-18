@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -166,9 +167,16 @@ def _write_cli_fixture(tmp_path, *, exposure_individual_ids=None):
     return config, exposure
 
 
+def _snapshot_tree(root):
+    return {
+        path.relative_to(root): path.read_bytes() if path.is_file() else None
+        for path in root.rglob("*")
+    }
+
+
 def test_readonly_cli_reports_capacity_and_rejects_exposure_binding_mismatch(tmp_path):
     config, exposure = _write_cli_fixture(tmp_path)
-    before = {path.relative_to(tmp_path) for path in tmp_path.rglob("*")}
+    before = _snapshot_tree(tmp_path)
     environment = os.environ.copy()
     environment["PYTHONPATH"] = str(ROOT / "src")
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -186,7 +194,7 @@ def test_readonly_cli_reports_capacity_and_rejects_exposure_binding_mismatch(tmp
     assert "Identity reference: PROVIDER_EXPERT_CURATED; independent field validation: NOT_ESTABLISHED" in completed.stdout
     assert "Evidence annotations: NOT_READY" in completed.stdout
     assert "archived history remains at local_data/history/source" in completed.stdout
-    assert {path.relative_to(tmp_path) for path in tmp_path.rglob("*")} == before
+    assert _snapshot_tree(tmp_path) == before
 
     exposure.write_text(json.dumps({
         "schema_version": "pferi.recorded_exposure.1",
@@ -195,9 +203,42 @@ def test_readonly_cli_reports_capacity_and_rejects_exposure_binding_mismatch(tmp
         "historical_access": "UNKNOWN",
         "checkpoint_overlap": "UNKNOWN",
     }), encoding="utf-8")
+    before_failure = _snapshot_tree(tmp_path)
     mismatched = subprocess.run(
         command, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False
     )
     assert mismatched.returncode != 0
     assert "exposure individual_ids do not agree" in mismatched.stderr
-    assert {path.relative_to(tmp_path) for path in tmp_path.rglob("*")} == before
+    assert _snapshot_tree(tmp_path) == before_failure
+
+
+def test_resource_inspection_does_not_run_models_or_persist_outputs(tmp_path, monkeypatch):
+    from pferi import io, matcher
+    from pferi.data import core
+
+    config, exposure = _write_cli_fixture(tmp_path)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("resource inspection invoked execution or persistence")
+
+    for module, name in (
+        (matcher, "load_miewid_model"),
+        (matcher, "extract_miewid_features"),
+        (matcher, "run_common_matcher_pair"),
+        (io, "_atomic_write_json"),
+        (core, "write_csv"),
+    ):
+        monkeypatch.setattr(module, name, forbidden)
+
+    inspector = runpy.run_path(str(SCRIPT), run_name="inspect_resources")
+    inspector["inspect_resources"](config)
+
+    exposure.write_text(json.dumps({
+        "schema_version": "pferi.recorded_exposure.1",
+        "image_ids": ["cli_a"],
+        "individual_ids": ["lynx_b"],
+        "historical_access": "UNKNOWN",
+        "checkpoint_overlap": "UNKNOWN",
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="exposure individual_ids do not agree"):
+        inspector["inspect_resources"](config)
