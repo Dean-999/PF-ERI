@@ -41,4 +41,4 @@ Historical [protocols and full result record](../local_data/history/source/resul
 
 Independent read-only review accepted the bounded migration with no blocking finding. The reviewer reran all 35 tests and both inspectors, and independently confirmed the 51 source/snapshot hashes and original Git state. Real model runtime remains intentionally unverified.
 
-Real model loading, training, new inference, evidence labels and scientific comparisons were not performed. The next work remains R1 qualification in the [active PRD](../prd/002_m3_pair_benchmark.md).
+Real model loading, training, new inference, evidence labels and scientific comparisons were not performed. The next work remains R1 qualification in the [project-wide PRD](../prd/pferi.md).

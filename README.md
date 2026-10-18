@@ -10,7 +10,7 @@ The first study is conditional on Eurasian lynx, unlinked photographs, one decla
 
 ## Fixed deliverables and current state
 
-The [active PRD](prd/002_m3_pair_benchmark.md) defines acceptance; the [result record](results/002_m3_pair_benchmark.md) records observations. The six deliverables are fixed; completion of one does not establish another.
+The [project-wide PRD](prd/pferi.md) defines the overall goals and acceptance criteria; the [result record](results/002_m3_pair_benchmark.md) contains consolidated stage-level results after stage closure, not routine progress or intermediate checks. The six deliverables are fixed; completion of one does not establish another.
 
 | Deliverable | Current state |
 |---|---|
@@ -22,6 +22,8 @@ The [active PRD](prd/002_m3_pair_benchmark.md) defines acceptance; the [result r
 | R6 — Reproducible research package | Clean code, dependency lock and migrated resources available; trained-experiment package incomplete. |
 
 The next research step is **R1 / stage 1**, not another observer run: qualify the observable evidence target and assessor process, allocate development/validation roles, and justify comparison/precision requirements. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
+
+The [implementation sequence and responsibility map](prd/pferi.md#implementation-sequence-and-repository-ownership) fixes steps 0-10. The first batch covers steps 0-5: preserve the baseline, check document/data/matcher boundaries and verify read-only entry points. Already-correct parts remain unchanged. Steps 6-10 depend on qualified supervision and evaluation capacity; refactoring does not complete R2-R5.
 
 ## Local use
 

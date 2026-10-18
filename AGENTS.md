@@ -2,9 +2,9 @@
 
 - Use English exclusively in project files, including documentation, user-interface text, comments, and other authored text. Chat replies may use Chinese. Preserve source data, identifiers, and frozen research artifacts in their original form.
 - README.md is the canonical project-level description.
-- Each major research milestone has exactly one active PRD under prd/ and one canonical result record under results/.
-- Keep goals, definitions, protocols, acceptance criteria, and planned work in the PRD. Keep completed observations, metrics, failures, limitations, and validation evidence in the result record, linked to the exact artifacts. Update the PRD when a result identifies an issue that changes the plan, definition, method, or acceptance criteria; do not append routine result logs to the PRD.
-- Do not create Markdown documents outside README.md, AGENTS.md, the active milestone PRD, and its canonical result record unless a PRD explicitly requires one.
+- Maintain one project-wide PRD at prd/pferi.md and one canonical result record under results/.
+- Keep goals, definitions, protocols, acceptance criteria, and planned work in the PRD. Update the result record only when a defined stage closes with an acceptance, stop, negative, or inconclusive decision. Consolidate that stage's conclusion, acceptance status, key metrics, failures, limitations, and exact artifact links into one entry; an individual edit, commit, check, or intermediate trial is not a stage result. Keep routine progress in conversation/Git and preserve detailed run evidence in generated artifacts; do not copy it into the PRD or create another progress log. Update the PRD only when findings change the plan, definition, method, or acceptance criteria.
+- Do not create Markdown documents outside README.md, AGENTS.md, the project-wide PRD, and its canonical result record unless the PRD explicitly requires one. A problem, failed check, corrected mistake or changed approach is not a reason for a new document: fix the canonical implementation or document in place, and record the issue, known cause, action and outcome in the existing run log or relevant Git commit history. Keep uncommitted progress in the conversation; do not create separate problem reports, fix reports, parallel plans or one-off log files. Preserve frozen artifacts and correct generated outputs through their generating code.
 - Versioning belongs in Git history, not filenames.
 - Do not create filenames containing final, revised, latest, new, v2, v3, fixed, or copy.
 - Before creating a file, decide whether its content belongs in:
@@ -64,7 +64,7 @@ If yes, do not create another documentation file.
 ## Clean-project migration
 
 - This is the active PF-ERI repository. The source repository is retained unchanged at /Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI.
-- Keep six fixed deliverables R1-R6 in the active M3 PRD. A trained checkpoint, a functioning system and scientific benefit are separate acceptance states.
+- Keep six fixed deliverables R1-R6 in the project-wide PRD. A trained checkpoint, a functioning system and scientific benefit are separate acceptance states.
 - local_data/history is a preserved source archive, not an active implementation or training reference. Do not edit its annotations, protocols, outputs or captured source.
 - Official identity labels are benchmark references; they are not pair-evidence labels. Missing evidence annotations are not UNKNOWN training targets.
 - Real model loading, inference and training are user-local operations. Supply commands; do not execute them as an agent.
