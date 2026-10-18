@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from pferi.data.core import image_id, load_config, source_path
+from pferi.data.evidence import load_learning_bundle, summarize_learning_bundle
 from pferi.data.inventory import (
     _is_unknown,
     build_raw_identity_inventory,
@@ -45,7 +46,7 @@ def _exposure_ids(path: Path) -> tuple[set[str], set[str], dict]:
     return ids["image_ids"], ids["individual_ids"], record
 
 
-def inspect_resources(config_path: Path) -> None:
+def inspect_resources(config_path: Path, *, learning_bundle: Path | None = None) -> None:
     repository_root = Path(__file__).resolve().parents[1]
     config = load_config(config_path)
     paths = config.get("paths")
@@ -163,6 +164,10 @@ def inspect_resources(config_path: Path) -> None:
         f"no_recorded_exposure={identity_capacity['no_recorded_exposure']['with_at_least_2_known_encounters']}/"
         f"{identity_capacity['no_recorded_exposure']['identity_count']}"
     )
+    if learning_bundle is not None:
+        bundle = load_learning_bundle(learning_bundle, inventory)
+        print("Supplied learning bundle (structural checks only; references unqualified)")
+        print(json.dumps(summarize_learning_bundle(bundle, inventory), indent=2))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -174,8 +179,12 @@ def main(argv: list[str] | None = None) -> int:
         default=repository_root / "configs" / "resources.yaml",
         help="resource configuration (default: configs/resources.yaml)",
     )
+    parser.add_argument(
+        "--learning-bundle", type=Path,
+        help="validate a supplied private learning JSON bundle without writing or selecting roles",
+    )
     args = parser.parse_args(argv)
-    inspect_resources(args.config)
+    inspect_resources(args.config, learning_bundle=args.learning_bundle)
     return 0
 
 

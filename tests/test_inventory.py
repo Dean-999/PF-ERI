@@ -209,6 +209,66 @@ def _snapshot_tree(root):
     }
 
 
+def _write_learning_fixture(tmp_path):
+    path = tmp_path / "learning.json"
+    path.write_text(json.dumps({
+        "schema_version": "pferi.learning.1",
+        "rubric_version": "pferi.lateral_coat.1",
+        "input_condition": "DATASET_MASK_BBOX_NATIVE_RGB",
+        "roles": [
+            {"individual_id": "lynx_a", "role": "DEVELOPMENT"},
+            {"individual_id": "lynx_b", "role": "DEVELOPMENT"},
+        ],
+        "cases": [{
+            "case_id": "review_case", "purpose": "QUALIFICATION",
+            "images": {
+                role: {"image_id": f"cli_{role}", "source_path": provider_row(
+                    f"cli_{role}", f"lynx_{role}",
+                )["path"]}
+                for role in ("a", "b")
+            },
+            "identity_reference": {
+                "status": "PROVIDER_LABEL", "label": "DIFFERENT",
+                "reason": "provider reference, independent of missing evidence",
+            },
+            "judgments": [], "resolution": None, "technical_failure": None,
+        }],
+    }), encoding="utf-8")
+    return path
+
+
+def test_supplied_learning_bundle_cli_is_read_only_on_success_and_binding_error(tmp_path):
+    config, _ = _write_cli_fixture(tmp_path)
+    learning = _write_learning_fixture(tmp_path)
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(ROOT / "src")
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    command = [
+        sys.executable, str(SCRIPT), "--config", str(config),
+        "--learning-bundle", str(learning),
+    ]
+    before = _snapshot_tree(tmp_path)
+    completed = subprocess.run(
+        command, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "structural checks only; references unqualified" in completed.stdout
+    assert '"MISSING": 1' in completed.stdout
+    assert "Evidence annotations: NOT_READY" in completed.stdout
+    assert _snapshot_tree(tmp_path) == before
+
+    record = json.loads(learning.read_text())
+    record["cases"][0]["images"]["a"]["source_path"] = "wrong/image.jpg"
+    learning.write_text(json.dumps(record), encoding="utf-8")
+    before_failure = _snapshot_tree(tmp_path)
+    failed = subprocess.run(
+        command, cwd=tmp_path, env=environment, capture_output=True, text=True, check=False,
+    )
+    assert failed.returncode != 0
+    assert "source" in failed.stderr
+    assert _snapshot_tree(tmp_path) == before_failure
+
+
 def test_readonly_cli_reports_capacity_and_rejects_exposure_binding_mismatch(tmp_path):
     config, exposure = _write_cli_fixture(tmp_path)
     before = _snapshot_tree(tmp_path)
@@ -274,6 +334,17 @@ def test_resource_inspection_does_not_run_models_or_persist_outputs(tmp_path, mo
 
     inspector = runpy.run_path(str(SCRIPT), run_name="inspect_resources")
     inspector["inspect_resources"](config)
+    learning = _write_learning_fixture(tmp_path)
+    before = _snapshot_tree(tmp_path)
+    inspector["inspect_resources"](config, learning_bundle=learning)
+    assert _snapshot_tree(tmp_path) == before
+    record = json.loads(learning.read_text())
+    record["cases"][0]["images"]["a"]["source_path"] = "wrong/image.jpg"
+    learning.write_text(json.dumps(record), encoding="utf-8")
+    before_failure = _snapshot_tree(tmp_path)
+    with pytest.raises(ValueError, match="source"):
+        inspector["inspect_resources"](config, learning_bundle=learning)
+    assert _snapshot_tree(tmp_path) == before_failure
 
     exposure.write_text(json.dumps({
         "schema_version": "pferi.recorded_exposure.1",
