@@ -21,7 +21,7 @@ The [project-wide PRD](prd/pferi.md) defines the overall goals and acceptance cr
 | R5 — Complete empirical answer | A closed historical observer prototype exists; no learned-E utility result. |
 | R6 — Reproducible research package | Clean code, dependency lock and migrated resources available; trained-experiment package incomplete. |
 
-The current work is **R1 / stage 1 preparation**, under the [candidate evidence rubric and qualification gates](prd/pferi.md#r1-preparation-observable-target-and-data-contract). Human availability supports small independent reviews; bulk manual classification/annotation is not a default prerequisite. The private interchange format and import checks are available; next specify a concrete small-review workload and generate/check anonymous material before construct qualification, the diagnostic or model development. Source masks and available pose annotations are reused only for their supported tasks; marking readability and anatomical correspondence still require qualified references. Automatic/weak training targets remain separate from independent evaluation, and adequate supervision within the small-review constraint is not yet established. Future learning roles remain unassigned. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
+The current work is **R1 / stage 1 preparation**, under the [candidate evidence rubric and qualification gates](prd/pferi.md#r1-preparation-observable-target-and-data-contract). Human availability supports small independent reviews; bulk manual classification/annotation is not a default prerequisite. The private interchange importer and six-pair anonymous review workflow are available. Each of two assessors may review up to six pairs or 30 minutes, with earlier stopping allowed. This is candidate-rubric familiarization before construct qualification, the diagnostic or model development. Source masks and available pose annotations are reused only for their supported tasks; marking readability and anatomical correspondence still require qualified references. Automatic/weak training targets remain separate from independent evaluation, and adequate supervision within the small-review constraint is not yet established. Qualification-only DEVELOPMENT roles are explicit in the generated private bundle; training, validation and evaluation roles remain unassigned. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
 
 The [implementation sequence and responsibility map](prd/pferi.md#implementation-sequence-and-repository-ownership) fixes steps 0-10. The [first batch, steps 0-5, passed its engineering acceptance](results/002_m3_pair_benchmark.md#first-implementation-batch--steps-0-5): the baseline is preserved, document/data/matcher boundaries checked and read-only entry points verified. Already-correct parts remain unchanged. Steps 6-10 depend on qualified supervision and evaluation capacity; refactoring does not complete R2-R5.
 
@@ -41,17 +41,38 @@ The inspectors read metadata or saved component artifacts; they do not load mode
 
 The resource inspector additionally reports known `(source, encounter)` groups, multi-image/multi-identity groups, missing encounters and identities with at least two recorded encounters by recorded-exposure status. These counts use all raw provider rows before metadata-eligibility filtering; they are not eligible-learning counts, independent-sample counts, identity links or a proposed split. Absence of recorded exposure does not establish absence of historical access or checkpoint overlap.
 
-To validate an explicitly supplied private bundle, run `.venv/bin/python scripts/inspect_resources.py --learning-bundle /absolute/path/to/learning.json` using the [interchange contract](prd/pferi.md#private-learning-interchange-format). The importer checks provider ID/path bindings, draft roles, case/reference states and annotation structure without writing files. It reports structural checks only: source/crop pixels, blinding, assessor qualification and scientific reference validity remain unverified. No real learning bundle is supplied or assigned automatically. The private bundle contains identity mappings and must not be delivered to assessors.
+To validate an explicitly supplied private bundle, run `.venv/bin/python scripts/inspect_resources.py --learning-bundle /absolute/path/to/learning.json` using the [interchange contract](prd/pferi.md#private-learning-interchange-format). The importer checks provider ID/path bindings, draft roles, case/reference states and annotation structure without writing files. It reports structural checks only: source/crop pixels, blinding, assessor qualification and scientific reference validity remain unverified. Default resource inspection does not create or assign a learning bundle. The private bundle contains identity mappings and must not be delivered to assessors.
+
+### Small independent qualification review
+
+```sh
+.venv/bin/python scripts/prepare_review.py prepare
+.venv/bin/python scripts/prepare_review.py inspect local_data/learning/qualification
+.venv/bin/python scripts/prepare_review.py record-exposure local_data/learning/qualification
+```
+
+Preparation uses the [frozen six-pair recipe](prd/pferi.md#first-qualification-exercise), source masks and exact native RGB crops, without model execution. It refuses to overwrite existing output. Inspection verifies source/crop parity and artifact bindings; explicit exposure registration preserves the preparation's selection snapshot. These checks do not qualify evidence references.
+
+Give `local_data/learning/qualification/assessor_a.zip` to one assessor and `assessor_b.zip` to the other. Each assessor extracts their own ZIP and opens its `index.html` locally; no server or installation is required. Share only these packets, never `private/` or the learning bundle. Review independently, stop at six cases or 30 minutes (earlier is allowed), and add a short note to any started unfinished case. Download once before closing: there is no autosave, and the first download freezes the session. Keep the original JSON unchanged; re-downloads contain identical answers. Do not reload/restart or discuss cases before both original exports have been saved.
+
+Collect the two original exports into a separate private collection:
+
+```sh
+.venv/bin/python scripts/prepare_review.py collect local_data/learning/qualification \
+  --answers /absolute/path/to/assessor_a_answers.json /absolute/path/to/assessor_b_answers.json
+```
+
+Collection validates packet bindings, maps the randomized display sides back to the canonical pair and retains independent judgments without automatic adjudication. Unstarted, incomplete, explicit UNKNOWN and technical-failure cases remain distinct. The original exports and preparation are unchanged. Qualification observations enter the canonical result record only when that defined stage closes; material preparation does not complete R1.
 
 Real model loading, inference and training are user-local operations. Optional runtime dependencies are available through `uv sync --extra matcher`; installing them is not a model run. No learned-E training or identity experiment command exists until its specification is qualified. Do not use archived run scripts as current commands.
 
 ## Repository layout and sources
 
-- `src/pferi/data/`: source handling and metadata-only inventory.
+- `src/pferi/data/`: source inventory, learning-record validation and anonymous qualification materials.
 - `src/pferi/data/evidence.py`: private learning-bundle validation, categorical target availability and structural summaries.
 - `src/pferi/matcher.py`: pinned MiewID features, native crop quality and saved pair-component contracts.
 - `src/pferi/mask_qa/` and `src/pferi/stage1/measure.py`: retained native measurement primitives.
-- `scripts/`: read-only resource and saved-component inspectors.
+- `scripts/`: resource/saved-component inspectors and explicit offline review preparation/collection.
 - `configs/resources.yaml` and `configs/recorded_exposure.json`: local resource locations, reference status and documented use.
 - `sources/` and [MENTOR_FEEDBACK.md](MENTOR_FEEDBACK.md): research and faculty source records, with advice distinguished from project decisions.
 - `local_data/czechlynx/`: migrated native images and source/derived tables, kept distinct and excluded from Git.

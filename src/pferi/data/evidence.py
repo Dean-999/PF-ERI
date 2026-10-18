@@ -169,6 +169,11 @@ def load_learning_bundle(path: str | Path, inventory: dict) -> dict:
     except ValueError as error:
         raise ValueError(f"{path}: invalid learning bundle JSON: {error}") from error
 
+    return validate_learning_bundle(bundle, inventory)
+
+
+def validate_learning_bundle(bundle: dict, inventory: dict) -> dict:
+    """Validate in-memory records using the same boundary as file imports."""
     bundle = _object(
         bundle, {"schema_version", "rubric_version", "input_condition", "roles", "cases"},
         "learning bundle",

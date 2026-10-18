@@ -154,6 +154,15 @@ def _validate_common_matcher_config(config):
         raise ValueError("common matcher config does not bind the pinned MiewID contract")
 
 
+def native_mask_rectangle_rgb(image, support):
+    """Crop validated native RGB pixels to a nonempty, same-size boolean mask."""
+    import numpy as np
+
+    ys, xs = np.nonzero(support)
+    bbox = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+    return bbox, image.crop(tuple(bbox))
+
+
 def _common_matcher_input(image_path, mask_path, output_folder, role):
     import numpy as np
     from PIL import Image
@@ -176,9 +185,7 @@ def _common_matcher_input(image_path, mask_path, output_folder, role):
     mask_values = np.asarray(mask)
     if not np.isin(mask_values, (0, 255)).all() or not np.any(mask_values != 0):
         raise ValueError(f"common matcher mask {role} must be nonempty binary PNG/L support")
-    ys, xs = np.nonzero(mask_values)
-    bbox = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
-    crop = image.crop(tuple(bbox))
+    bbox, crop = native_mask_rectangle_rgb(image, mask_values != 0)
     names = _COMMON_MATCHER_ASSETS[role]
     for asset, pixels in ((names["image"], image), (names["mask"], mask),
                           (names["crop"], crop)):
