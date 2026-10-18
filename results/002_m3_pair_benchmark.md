@@ -1,8 +1,20 @@
-# M3 result record — evidence-conditioned identity verification
+# PF-ERI result record
 
 ## Current conclusion
 
 The active project is at task/construct/data-role qualification (R1, stage 1). Raw data and a fixed matcher component are available. No trained evidence model E, learned acceptance policy or learned-method confirmation result exists. Migration and software checks do not establish scientific benefit.
+
+## First implementation batch — steps 0-5
+
+**Decision (2026-10-18): accepted for the bounded engineering scope.** The baseline is recoverable at commit `7dd522cda6ad16b4223b5ab7cb135ce4722b9752`; the accepted code and tests are at `9e6310103d71b90161ab6801b7ae970134ef1a53`. README, the single [project-wide PRD](../prd/pferi.md) and this result record now separate planned work, stage conclusions and R1-R6 delivery status. No additional progress document was created.
+
+The [resource inspector](../scripts/inspect_resources.py) now uses exposure-specific local names and documents the legacy inventory fields as historical use, not learning assignments. Public interfaces, schemas and counts are unchanged; no partition or evidence annotation was created. Inspection of the retained matcher and native quality primitives found no coupling requiring a change. No reachable retired observer scheduler, annotation-writing entry point or old UI was found in the active code and documented commands, so no replacement or deletion was needed. Historical reads remain available.
+
+- Validation: 39 tests passed with `.venv/bin/python -m pytest -q -p no:cacheprovider`; both documented inspectors retained their baseline output. [Inventory tests](../tests/test_inventory.py) and [matcher tests](../tests/test_common_matcher.py) check fixture paths and bytes on successful and rejected inspection, include a valid saved failed component, and guard model/feature execution and project writers. Independent code review accepted the change with no actionable finding.
+- Saved-artifact check: the archived [matcher component](../local_data/history/outputs/m3/common_matcher_runs/run_component_check/result.json) remains COMPLETED, cosine 0.2865849698334703, identity verification NOT_ASSESSED and scientific status UNVALIDATED. This verifies stored artifacts, not new inference.
+- Preservation: 1,448 selected protected files covering captured source, mentor sources, resource bindings, native metadata and the two inspected historical run trees retained their content bindings. Twelve cache entries retained their recorded file sizes/modification times or symlink targets. The source repository retained its recorded HEAD and dirty status; the [migration receipt](../sources/migration.json) was unchanged. Raw resources, cache and archived outputs remain outside Git. This batch did not rehash the full raw image collection or model weights.
+
+Real model loading, training, new inference and locked comparison were not performed. Software checks do not establish extraction equivalence, evidence validity or scientific benefit. R1 and R6 remain incomplete; R2-R5 remain undelivered. The batch closes here; the next activity is step 6 / R1 qualification under the existing PRD.
 
 ## Resource migration
 

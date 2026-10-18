@@ -23,7 +23,7 @@ The [project-wide PRD](prd/pferi.md) defines the overall goals and acceptance cr
 
 The next research step is **R1 / stage 1**, not another observer run: qualify the observable evidence target and assessor process, allocate development/validation roles, and justify comparison/precision requirements. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
 
-The [implementation sequence and responsibility map](prd/pferi.md#implementation-sequence-and-repository-ownership) fixes steps 0-10. The first batch covers steps 0-5: preserve the baseline, check document/data/matcher boundaries and verify read-only entry points. Already-correct parts remain unchanged. Steps 6-10 depend on qualified supervision and evaluation capacity; refactoring does not complete R2-R5.
+The [implementation sequence and responsibility map](prd/pferi.md#implementation-sequence-and-repository-ownership) fixes steps 0-10. The [first batch, steps 0-5, passed its engineering acceptance](results/002_m3_pair_benchmark.md#first-implementation-batch--steps-0-5): the baseline is preserved, document/data/matcher boundaries checked and read-only entry points verified. Already-correct parts remain unchanged. Steps 6-10 depend on qualified supervision and evaluation capacity; refactoring does not complete R2-R5.
 
 ## Local use
 
