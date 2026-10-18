@@ -10,7 +10,11 @@ import pandas as pd
 import pytest
 import yaml
 
-from pferi.data.inventory import _is_unknown, build_raw_identity_inventory
+from pferi.data.inventory import (
+    _is_unknown,
+    build_raw_identity_inventory,
+    summarize_learning_capacity,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,6 +136,37 @@ def test_unknown_helper_retains_missing_value_semantics():
     assert not _is_unknown("lynx_17")
 
 
+def test_learning_capacity_groups_source_encounters_and_global_identities():
+    rows = [
+        provider_row("a_snpa", "lynx_a", source="snpa", encounter="shared"),
+        provider_row("b_snpa", "lynx_b", source="snpa", encounter="shared"),
+        provider_row("a_foe", "lynx_a", source="foe_bohemia", encounter="shared"),
+        provider_row("a_unknown", "lynx_a", source="snpa", encounter=pd.NA),
+    ]
+    result = inventory(rows, development={"a_snpa"})
+    before = json.dumps(result, default=str)
+
+    capacity = summarize_learning_capacity(result)
+
+    assert capacity == {
+        "known_source_encounter_group_count": 2,
+        "multi_image_encounter_group_count": 1,
+        "multi_identity_encounter_group_count": 1,
+        "unknown_encounter_image_count": 1,
+        "identity_encounter_capacity_by_exposure": {
+            "recorded_exposure": {
+                "identity_count": 1,
+                "with_at_least_2_known_encounters": 1,
+            },
+            "no_recorded_exposure": {
+                "identity_count": 1,
+                "with_at_least_2_known_encounters": 0,
+            },
+        },
+    }
+    assert json.dumps(result, default=str) == before
+
+
 def _write_cli_fixture(tmp_path, *, exposure_individual_ids=None):
     image_root = tmp_path / "local_data" / "czechlynx"
     image_root.mkdir(parents=True)
@@ -194,6 +229,13 @@ def test_readonly_cli_reports_capacity_and_rejects_exposure_binding_mismatch(tmp
     assert "Identity reference: PROVIDER_EXPERT_CURATED; independent field validation: NOT_ESTABLISHED" in completed.stdout
     assert "Evidence annotations: NOT_READY" in completed.stdout
     assert "archived history remains at local_data/history/source" in completed.stdout
+    assert "Learning capacity (raw metadata only; future roles unassigned)" in completed.stdout
+    assert "Known (source, encounter) groups: 1; multi-image: 1; spanning multiple official identities: 1" in completed.stdout
+    assert "Images with unknown encounters: 0" in completed.stdout
+    assert "Identities with >=2 distinct known encounters: recorded_exposure=0/1; no_recorded_exposure=0/1" in completed.stdout
+    assert completed.stdout.index("Current inventory flags:") < completed.stdout.index(
+        "Learning capacity (raw metadata only; future roles unassigned)"
+    )
     assert _snapshot_tree(tmp_path) == before
 
     exposure.write_text(json.dumps({

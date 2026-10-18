@@ -8,7 +8,11 @@ import json
 from pathlib import Path
 
 from pferi.data.core import image_id, load_config, source_path
-from pferi.data.inventory import _is_unknown, build_raw_identity_inventory
+from pferi.data.inventory import (
+    _is_unknown,
+    build_raw_identity_inventory,
+    summarize_learning_capacity,
+)
 
 
 EXPOSURE_SCHEMA = "pferi.recorded_exposure.1"
@@ -141,6 +145,23 @@ def inspect_resources(config_path: Path) -> None:
     print(
         "Current inventory flags: legacy history and stopped-preparation assignments "
         "were not imported; archived history remains at local_data/history/source."
+    )
+    capacity = summarize_learning_capacity(inventory)
+    identity_capacity = capacity["identity_encounter_capacity_by_exposure"]
+    print("Learning capacity (raw metadata only; future roles unassigned)")
+    print(
+        f"Known (source, encounter) groups: {capacity['known_source_encounter_group_count']}; "
+        f"multi-image: {capacity['multi_image_encounter_group_count']}; "
+        "spanning multiple official identities: "
+        f"{capacity['multi_identity_encounter_group_count']}"
+    )
+    print(f"Images with unknown encounters: {capacity['unknown_encounter_image_count']}")
+    print(
+        "Identities with >=2 distinct known encounters: "
+        f"recorded_exposure={identity_capacity['recorded_exposure']['with_at_least_2_known_encounters']}/"
+        f"{identity_capacity['recorded_exposure']['identity_count']}; "
+        f"no_recorded_exposure={identity_capacity['no_recorded_exposure']['with_at_least_2_known_encounters']}/"
+        f"{identity_capacity['no_recorded_exposure']['identity_count']}"
     )
 
 

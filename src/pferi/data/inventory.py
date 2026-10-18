@@ -21,6 +21,46 @@ def _is_unknown(value) -> bool:
     return pd.isna(value) or (isinstance(value, str) and value.strip().upper() in {"", "UNKNOWN"})
 
 
+def summarize_learning_capacity(inventory: Mapping) -> dict:
+    """Summarize raw metadata groups without applying eligibility or selecting roles."""
+    encounter_groups = {}
+    encounters_by_identity = {}
+    unknown_encounter_image_count = 0
+    for row in inventory["images"]:
+        encounter = row["encounter_id"]
+        if _is_unknown(encounter):
+            unknown_encounter_image_count += 1
+            continue
+        key = (row["source"], encounter)
+        group = encounter_groups.setdefault(key, {"image_count": 0, "individual_ids": set()})
+        group["image_count"] += 1
+        group["individual_ids"].add(row["individual_id"])
+        encounters_by_identity.setdefault(row["individual_id"], set()).add(key)
+
+    identities_by_exposure = {
+        "recorded_exposure": {"identity_count": 0, "with_at_least_2_known_encounters": 0},
+        "no_recorded_exposure": {"identity_count": 0, "with_at_least_2_known_encounters": 0},
+    }
+    for identity in inventory["identities"]:
+        exposure = "recorded_exposure" if identity["recorded_development"] else "no_recorded_exposure"
+        counts = identities_by_exposure[exposure]
+        counts["identity_count"] += 1
+        if len(encounters_by_identity.get(identity["individual_id"], ())) >= 2:
+            counts["with_at_least_2_known_encounters"] += 1
+
+    return {
+        "known_source_encounter_group_count": len(encounter_groups),
+        "multi_image_encounter_group_count": sum(
+            group["image_count"] > 1 for group in encounter_groups.values()
+        ),
+        "multi_identity_encounter_group_count": sum(
+            len(group["individual_ids"]) > 1 for group in encounter_groups.values()
+        ),
+        "unknown_encounter_image_count": unknown_encounter_image_count,
+        "identity_encounter_capacity_by_exposure": identities_by_exposure,
+    }
+
+
 def build_raw_identity_inventory(
     provider_rows,
     *,
