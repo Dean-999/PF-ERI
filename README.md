@@ -21,11 +21,15 @@ The [project-wide PRD](prd/pferi.md) defines the overall goals and acceptance cr
 | R5 — Complete empirical answer | A closed historical observer prototype exists; no learned-E utility result. |
 | R6 — Reproducible research package | Clean code, dependency lock and migrated resources available; trained-experiment package incomplete. |
 
-The current work is **R1 / stage 1 preparation**, under the [candidate evidence rubric and qualification gates](prd/pferi.md#r1-preparation-observable-target-and-data-contract). Human availability supports small independent reviews; bulk manual classification/annotation is not a default prerequisite. The private interchange importer and six-pair anonymous review workflow are available. Each of two assessors may review up to six pairs or 30 minutes, with earlier stopping allowed. This is candidate-rubric familiarization before construct qualification, the diagnostic or model development. Source masks and available pose annotations are reused only for their supported tasks; marking readability and anatomical correspondence still require qualified references. Automatic/weak training targets remain separate from independent evaluation, and adequate supervision within the small-review constraint is not yet established. Qualification-only DEVELOPMENT roles are explicit in the generated private bundle; training, validation and evaluation roles remain unassigned. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
+The current work is **R1 / stage A (1) specification**, under the [evidence-based route and stage A exit](prd/pferi.md#evidence-based-route-and-stage-a-exit). Human availability supports small independent reviews; bulk manual classification/annotation is not a default prerequisite. The private interchange importer and six-pair anonymous review workflow are available, but the first exercise is closed with REPAIR_REQUIRED. Source masks and available pose annotations are reused only for their supported tasks; marking readability and anatomical correspondence still require qualified references. Automatic/weak training targets remain separate from independent evaluation, and adequate supervision within the small-review constraint is not yet established. Qualification-only DEVELOPMENT roles are explicit in the generated private bundle; training, validation and evaluation roles remain unassigned. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
 
 The [implementation sequence and responsibility map](prd/pferi.md#implementation-sequence-and-repository-ownership) fixes steps 0-10. The [first batch, steps 0-5, passed its engineering acceptance](results/002_m3_pair_benchmark.md#first-implementation-batch--steps-0-5): the baseline is preserved, document/data/matcher boundaries checked and read-only entry points verified. Already-correct parts remain unchanged. Steps 6-10 depend on qualified supervision and evaluation capacity; refactoring does not complete R2-R5.
 
-The [minimum experiment admission decision](prd/pferi.md#minimum-experiment-admission-decision) holds the complete lateral-coat training route: the available annotations and inspected public CSV schemas do not provide an admitted training/reference path for every required output. The [relative-detail component trial](prd/pferi.md#relative-detail-component-trial) tests one concrete weak-signal assumption within a small review budget; it does not release the full-channel hold. This is a limit of the current resources, not a negative model-utility result.
+The [minimum experiment admission decision](prd/pferi.md#minimum-experiment-admission-decision) holds the complete lateral-coat training route: the available annotations and inspected public CSV schemas do not provide an admitted training/reference path for every required output. Next resolve that route against primary research and actual resource contracts, then specify the minimum decision-relevant diagnostic. The prepared [relative-detail component trial](prd/pferi.md#relative-detail-component-trial) is deferred and is not a prerequisite for A; no further assessor work is requested. This is a limit of the current resources, not a negative model-utility result.
+
+The [source follow-up and reusable-method assessment](prd/pferi.md#source-and-automatic-component-admission) found public mask/pose annotations but no separate viewpoint/region export in the inspected release. Of 5,206 pose-bearing rows, 2,080 are provider pose-TRAIN and 3,126 pose-TEST; these are not PF-ERI roles. First assess reusable public models and their actual outputs; missing annotations do not imply that existing backbones must be retrained. Supplemental author contact is optional for a demonstrated remaining gap, not the default next action. No message has been sent, and no send request or new review/model run is pending.
+
+The PRD also fixes the shared crop/features/quality interface and the version-specific pose boundary. Existing M extraction/replay remains canonical; E and learned risk must share admitted upstream information. The official AnimalPose config/checkpoint pairing is documented, but pose runtime and transfer are unverified. Cached model weights and successful saved-score inspection do not establish fresh inference or a qualified evidence model. No additional annotation tool or model pipeline is introduced by this specification.
 
 ## Local use
 
@@ -65,9 +69,9 @@ The local preparation is available at `local_data/learning/qualification/`, gene
 
 These commands document preparation of the completed exercise. Use `inspect` and `summarize` for read-only verification; preserve its packets and answers rather than reopening it to replace responses. Preparation uses the [frozen six-pair recipe](prd/pferi.md#first-qualification-exercise), source masks and exact native RGB crops, without model execution. It refuses to overwrite existing output. Inspection verifies source/crop parity and artifact bindings; explicit exposure registration preserves the preparation's selection snapshot. These checks do not qualify evidence references.
 
-Give `local_data/learning/qualification/assessor_a.zip` to one assessor and `assessor_b.zip` to the other. Each assessor extracts their own ZIP and opens its `index.html` locally; no server or installation is required. Share only these packets, never `private/` or the learning bundle. Review independently, stop at six cases or 30 minutes (earlier is allowed), and add a short note to any started unfinished case. Download once before closing: there is no autosave, and the first download freezes the session. Keep the original JSON unchanged; re-downloads contain identical answers. Do not reload/restart or discuss cases before both original exports have been saved.
+The separate assessor ZIPs and first-download exports belong to the closed exercise. Do not redistribute packets, request replacement answers or reopen the session. Keep original JSON unchanged and private mappings private; the retained delivery protocol is in the PRD.
 
-Collect the two original exports into a separate private collection:
+Historical collection command (already completed; do not recollect or overwrite):
 
 ```sh
 .venv/bin/python scripts/prepare_review.py collect local_data/learning/qualification \
@@ -86,26 +90,15 @@ Collection validates packet bindings, maps the randomized display sides back to 
 
 ### Relative-detail component trial
 
-The separate single-image perturbation trial uses three fresh development images, one per source, with one fixed-blur comparison and one pixel-identical sham per case. Two independent assessors inspect local marking detail, each for up to three cases or 10 minutes, with earlier stopping allowed. No identity answer, usable/unusable label or model run is involved. Its ordinal answers are not imported as pair-evidence targets, and same-session native-context ratings are not independent real-image validation. The [PRD](prd/pferi.md#relative-detail-component-trial) freezes selection, transformation, budget and advance/repair/stop criteria before generation.
+**Deferred; do not distribute or start the prepared exercise.** Its three-image blur/sham comparison would probe relative detail only; it does not resolve the complete supervision route or establish real-pair utility. Resumption requires a decision-relevant rationale and explicit user authorization under the [PRD](prd/pferi.md#relative-detail-component-trial). The retained protocol and original artifacts remain unchanged.
 
-Local handouts are prepared from commit `e9b7399`, with three selected/delivered cases and no preparation failures; independent exports and a trial decision are pending. Native-crop, blur/sham, source and archive checks pass. The synthetic HTTP browser flow and downloaded JSON were exercised; direct `file://` browser automation was rejected by the browser URL policy, so the documented extracted-file launch remains a user-local validation check. This preparation does not close the trial or complete R1.
+Local handouts were prepared from commit `e9b7399`, with three selected/delivered cases and no preparation failures; no assessor exports have been collected. Native-crop, blur/sham, source and archive checks passed at preparation. The synthetic HTTP browser flow and downloaded JSON were exercised; the extracted-file launch remains unverified. Preparation does not close the trial or complete R1. Inspect preserved material without starting a session:
 
 ```sh
-.venv/bin/python scripts/prepare_review.py detail-prepare
 .venv/bin/python scripts/prepare_review.py detail-inspect local_data/learning/detail_trial
-.venv/bin/python scripts/prepare_review.py detail-record-exposure local_data/learning/detail_trial
 ```
 
-Preparation refuses to overwrite existing material. Give only `local_data/learning/detail_trial/assessor_a.zip` to A and `assessor_b.zip` to B. Extract and open `index.html` locally; never share `private/`. All scientific fields start blank; prior recognition unlocks a case, and native 100% inspection is available. Download the original JSON before closing and by 10 minutes. The first download freezes the entire session; no autosave or network submission occurs. Keep unfinished cases with a note, and do not discuss cases until both first exports are saved. Over-ceiling exports remain in the record but cannot satisfy the advance condition. Preserve each original unchanged. The original six-pair exercise stays closed.
-
-After both exports are available, inspect them without writing or adjudicating:
-
-```sh
-.venv/bin/python scripts/prepare_review.py detail-summarize local_data/learning/detail_trial \
-  --answers /absolute/path/to/assessor_a_answers.json /absolute/path/to/assessor_b_answers.json
-```
-
-The private JSON summary binds original files and reports per-condition comparisons, missing/incomplete/technical cases and categorical flags. Anatomical-basis review remains necessary before a trial decision; no automatic training targets or evidence-validity result are produced. Keep preparation progress out of the result record until this bounded human trial closes.
+Keep private mappings private and retain the recorded exposure. The original six-pair exercise stays closed. Deferral is a planning decision, not a human-trial outcome; it adds no stage result.
 
 Real model loading, inference and training are user-local operations. Optional runtime dependencies are available through `uv sync --extra matcher`; installing them is not a model run. No learned-E training or identity experiment command exists until its specification is qualified. Do not use archived run scripts as current commands.
 

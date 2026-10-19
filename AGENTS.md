@@ -27,6 +27,14 @@
 - Generate each report programmatically from the same artifact it summarizes.
 - Do not manually edit generated outputs.
 
+## Evidence before implementation
+
+- Before acting on an uncertain premise, state it explicitly to the user. Separate verified local facts, findings from primary sources, proposed transfers to this project, and untested hypotheses; cite the supporting source or artifact and its limits. Do not present plausibility, professor endorsement, repeated agent agreement, or software checks as scientific validation or 100% confidence.
+- Before proposing a research method or changing the research route, inspect relevant original methods, supervision, evaluation protocols and available implementations. Prefer supported reuse; explain which conditions match PF-ERI, which do not, and why the proposed action addresses the current bottleneck. Seek contrary evidence as well as supporting examples.
+- Do not start another experiment, model pipeline, annotation batch or review tool merely because it is feasible. First specify in the existing PRD the decision it can change, the evidence and alternatives considered, required supervision and independent references, workload/compute budget, and advance/repair/stop criteria.
+- If a premise essential to correctness or feasibility lacks sufficient support, pause dependent implementation and surface the gap before practice. Continue authorized read-only research and ordinary reversible checks. A bounded experiment to resolve the gap requires an explicit proposal and user authorization; do not infer authorization from a previous failed trial or an open-ended request to continue. Reuse valid authorization for an already specified experiment.
+- Literature justifies a method choice, not its success on PF-ERI. Where empirical uncertainty remains, explain what observation would resolve it and what claims remain unavailable. Do not run indefinite trial/review loops or demand unattainable certainty as a substitute for a supported decision.
+
 ## Before creating a file
 
 Ask:
