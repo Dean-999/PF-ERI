@@ -7,7 +7,7 @@ from copy import deepcopy
 
 import pytest
 
-from pferi.data.review_page import render_review_page
+from pferi.data.review_page import render_review_page, render_detail_trial_page
 
 
 def packet() -> dict:
@@ -116,4 +116,66 @@ def test_case_timer_pauses_between_cases_and_session_clock_includes_idle() -> No
         ]
     )
     result = subprocess.run([node, "-e", harness], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def detail_packet():
+    image = {"asset": "images/11aa.png", "width": 32, "height": 24}
+    return {
+        "schema_version": "pferi.detail_trial_packet.1", "packet_id": "aabb",
+        "assessor_id": "assessor_a", "rubric_version": "pferi.relative_detail.1",
+        "input_condition": "DATASET_MASK_BBOX_NATIVE_RGB", "time_limit_minutes": 10,
+        "cases": [{"case_id": "aa11", "context": image, "comparisons": [
+            {"comparison_id": "a1", "images": {"a": dict(image), "b": dict(image)}},
+            {"comparison_id": "a2", "images": {"a": dict(image), "b": dict(image)}},
+        ]}],
+    }
+
+
+def test_detail_page_keeps_rankings_separate_from_evidence_labels():
+    html = render_detail_trial_page(detail_packet())
+    assert "three cases or 10 minutes" in html
+    assert "INDISTINGUISHABLE" in html and "UNASSESSABLE" in html
+    assert "Native 100%" in html
+    assert "GAUSSIAN_BLUR" not in html and "SHAM" not in html
+    assert "source_path" not in html and "USABLE" not in html
+    assert "fetch(" not in html and "localStorage" not in html
+    assert "firstPayload = payload" in html
+    private = detail_packet()
+    private["cases"][0]["condition"] = "SHAM"
+    with pytest.raises(ValueError, match="exactly"):
+        render_detail_trial_page(private)
+    altered = detail_packet()
+    altered["cases"][0]["comparisons"][0]["images"]["b"]["width"] = 31
+    with pytest.raises(ValueError, match="preserve dimensions"):
+        render_detail_trial_page(altered)
+
+
+def test_detail_export_distinguishes_missing_incomplete_and_delivery_failure():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is required for the detail export check")
+    script = render_detail_trial_page(detail_packet()).split("<script>", 1)[1].split("</script>", 1)[0]
+    subprocess.run([node, "-e", "new Function(" + repr(script) + ");"], check=True, capture_output=True)
+    helper = re.search(r"^function buildDetailJudgment\b[\s\S]*?^\}", script, re.MULTILINE).group(0)
+    update = re.search(r"^function update\b[\s\S]*?^\}", script, re.MULTILINE).group(0)
+    harness = '\n'.join([
+        'const assert = require("node:assert/strict");', helper,
+        'let state={case_id:"a",prior_exposure:"",visibility:"",native_detail:"",comparisons:[],reason:"",technical_failure:null};',
+        'assert.equal(buildDetailJudgment(state),null);',
+        'state.prior_exposure="NO"; assert.throws(()=>buildDetailJudgment(state),/note/);',
+        'state.reason="Unfinished"; assert.equal(buildDetailJudgment(state).status,"INCOMPLETE");',
+        'state.visibility="NO";state.native_detail="UNKNOWN";state.comparisons=[{comparison_id:"x",relative_detail:"UNASSESSABLE"}];',
+        'assert.equal(buildDetailJudgment(state).status,"COMPLETE");',
+        'state.technical_failure={stage:"image_delivery",reason:"Missing fixture asset"};',
+        'const failed=buildDetailJudgment(state); assert.equal(failed.status,"TECHNICAL_FAILURE");assert.equal(failed.components,null);',
+        'let now=0,firstPayload=null;const startedAt=0,LIMIT=600000;const clock={};',
+        'const performance={now:()=>now},document={getElementById:()=>clock};',
+        'const exposure={value:"NO"},visibility={value:"YES"},detail={},reason={};',
+        'const states=[{exposure,visibility,fields:[visibility,detail],reason,failure:null}];', update,
+        'update();assert.equal(visibility.disabled,false);',
+        'now=LIMIT;update();assert.equal(exposure.disabled,true);assert.equal(detail.disabled,true);assert.equal(reason.disabled,false);',
+        'firstPayload="frozen";update();assert.equal(reason.disabled,true);',
+    ])
+    result = subprocess.run([node, "-e", harness], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr

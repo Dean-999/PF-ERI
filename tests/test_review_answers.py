@@ -253,3 +253,113 @@ def test_summary_rejects_changed_raw_answer_or_learning_bundle(tmp_path, artifac
     target.write_bytes(target.read_bytes() + b" ")
     with pytest.raises(ValueError, match="binding changed"):
         summarize_review_answers(output)
+
+
+def _detail_export_fixture():
+    packet = {"packet_id": "aa", "assessor_id": "assessor_a", "cases": [
+        {"case_id": "bb", "comparisons": [{"comparison_id": "cc"}, {"comparison_id": "dd"}]}]}
+    export = {"schema_version": "pferi.detail_trial_answers.1", "packet_id": "aa",
+              "assessor_id": "assessor_a", "session_wall_seconds": 9, "judgments": [{
+                  "case_id": "bb", "prior_exposure": "NO", "status": "COMPLETE",
+                  "components": {"visibility": "YES", "native_detail": "YES", "comparisons": [
+                      {"comparison_id": "cc", "relative_detail": "A_CLEARER"},
+                      {"comparison_id": "dd", "relative_detail": "INDISTINGUISHABLE"}]},
+                  "reason": "A located shoulder-to-mid-torso patch.", "technical_failure": None}]}
+    return packet, export
+
+
+def test_relative_answers_are_not_pair_evidence_targets():
+    from pferi.data.review_answers import _validated_detail_export
+    packet, export = _detail_export_fixture()
+    assert _validated_detail_export(export, packet)["bb"]["components"]["native_detail"] == "YES"
+    export["judgments"] = []
+    assert _validated_detail_export(export, packet) == {}
+
+
+@pytest.mark.parametrize("mutation", ["wrong_packet", "duplicate", "comparison", "structural", "incomplete", "identity", "time"])
+def test_relative_answer_trust_boundary_rejects_invalid_exports(mutation):
+    from pferi.data.review_answers import _validated_detail_export
+    packet, export = _detail_export_fixture()
+    item = export["judgments"][0]
+    if mutation == "wrong_packet":
+        export["packet_id"] = "other"
+    elif mutation == "duplicate":
+        export["judgments"].append(copy.deepcopy(item))
+    elif mutation == "comparison":
+        item["components"]["comparisons"][1]["comparison_id"] = "unknown"
+    elif mutation == "structural":
+        item["components"]["visibility"] = "UNKNOWN"
+    elif mutation == "incomplete":
+        item["status"] = "INCOMPLETE"
+    elif mutation == "identity":
+        item["identity"] = "SAME"
+    else:
+        export["session_wall_seconds"] = True
+    with pytest.raises(ValueError):
+        _validated_detail_export(export, packet)
+
+
+def test_detail_summary_maps_private_sides_and_never_adjudicates(tmp_path):
+    from pferi.data.detail_trial import prepare_detail_trial
+    from pferi.data.review_answers import summarize_detail_answers
+    from test_detail_trial import _fixture as detail_fixture
+
+    config, *_ = detail_fixture(tmp_path)
+    folder = tmp_path / "detail"
+    preparation = prepare_detail_trial(config, folder)
+    paths = []
+    for assessor, binding in preparation["packets"].items():
+        packet = json.loads((folder / binding["path"]).read_text())
+        judgments = []
+        for case in packet["cases"]:
+            comparisons = []
+            for item in case["comparisons"]:
+                mapping = binding["comparison_mapping"][case["case_id"]][item["comparison_id"]]
+                rank = mapping["original_side"].upper() + "_CLEARER" if mapping["condition"] == "GAUSSIAN_BLUR" else "INDISTINGUISHABLE"
+                comparisons.append({"comparison_id": item["comparison_id"], "relative_detail": rank})
+            judgments.append({"case_id": case["case_id"], "prior_exposure": "NO", "status": "COMPLETE",
+                              "components": {"visibility": "YES", "native_detail": "YES", "comparisons": comparisons},
+                              "reason": "Fixture anatomy basis pending human review.", "technical_failure": None})
+        export = {"schema_version": "pferi.detail_trial_answers.1", "packet_id": packet["packet_id"],
+                  "assessor_id": assessor, "session_wall_seconds": 12, "judgments": judgments}
+        path = tmp_path / f"{assessor}.json"
+        path.write_text(json.dumps(export))
+        paths.append(path)
+    before = {path: path.read_bytes() for path in paths}
+    summary = summarize_detail_answers(folder, paths)
+    assert summary["categorical_flags"]["all_expected_pending_anatomical_review"]
+    assert summary["scientific_disposition"] == "PENDING_ANATOMICAL_BASIS_REVIEW"
+    assert not summary["automatic_adjudication"] and not summary["training_targets_created"]
+    assert all(path.read_bytes() == original for path, original in before.items())
+    record = json.loads(paths[0].read_text())
+    judgment = record["judgments"][0]
+    mapping = preparation["packets"]["assessor_a"]["comparison_mapping"][judgment["case_id"]]
+    for comparison in judgment["components"]["comparisons"]:
+        private = mapping[comparison["comparison_id"]]
+        if private["condition"] == "GAUSSIAN_BLUR":
+            comparison["relative_detail"] = "B_CLEARER" if private["original_side"] == "a" else "A_CLEARER"
+        else:
+            comparison["relative_detail"] = "A_CLEARER"
+    paths[0].write_text(json.dumps(record))
+    contradicted = summarize_detail_answers(folder, paths)
+    assert contradicted["categorical_flags"]["sham_difference_claim"]
+    assert contradicted["categorical_flags"]["blur_reversal_on_informative_case"]
+    assert not contradicted["categorical_flags"]["all_expected_pending_anatomical_review"]
+    paths[0].write_bytes(before[paths[0]])
+    late = json.loads(paths[0].read_text())
+    late["session_wall_seconds"] = 601
+    paths[0].write_text(json.dumps(late))
+    overdue = summarize_detail_answers(folder, paths)
+    assert overdue["session_exceeds_ceiling"]["assessor_a"]
+    assert overdue["budget_compliance"] == "NOT_ESTABLISHED"
+    assert not overdue["categorical_flags"]["all_expected_pending_anatomical_review"]
+    paths[0].write_bytes(before[paths[0]])
+    # A missing case is retained and cannot satisfy the all-source condition.
+    record = json.loads(paths[0].read_text())
+    record["judgments"].pop()
+    paths[0].write_text(json.dumps(record))
+    missing = summarize_detail_answers(folder, paths)
+    assert not missing["categorical_flags"]["all_expected_pending_anatomical_review"]
+    assert any(judgment["status"] == "MISSING" for row in missing["cases"] for judgment in row["judgments"].values())
+    with pytest.raises(ValueError, match="both"):
+        summarize_detail_answers(folder, paths[:1])

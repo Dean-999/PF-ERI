@@ -1,4 +1,4 @@
-"""Prepare anonymous qualification pairs, collect offline answers and summarize them."""
+"""Prepare anonymous review materials and inspect saved independent answers."""
 
 import argparse
 import json
@@ -8,6 +8,9 @@ from pferi.data.review_answers import (
     collect_review_answers, inspect_review_preparation, summarize_review_answers,
 )
 from pferi.data.review_materials import prepare_qualification, register_qualification_exposure
+from pferi.data.detail_trial import (
+    prepare_detail_trial, inspect_detail_trial, register_detail_trial_exposure,
+)
 
 
 def main(argv=None):
@@ -17,6 +20,14 @@ def main(argv=None):
     prepare = commands.add_parser("prepare", help="create one preparation; refuses to overwrite")
     prepare.add_argument("--config", type=Path, default=root / "configs/resources.yaml")
     prepare.add_argument("--output", type=Path, default=root / "local_data/learning/qualification")
+    detail = commands.add_parser("detail-prepare", help="prepare the bounded relative-detail component trial")
+    detail.add_argument("--config", type=Path, default=root / "configs/resources.yaml")
+    detail.add_argument("--output", type=Path, default=root / "local_data/learning/detail_trial")
+    for command in ("detail-inspect", "detail-record-exposure", "detail-summarize"):
+        sub = commands.add_parser(command)
+        sub.add_argument("folder", type=Path)
+        if command == "detail-summarize":
+            sub.add_argument("--answers", type=Path, nargs="+", required=True)
     for command in ("inspect", "record-exposure", "collect", "summarize"):
         sub = commands.add_parser(command)
         sub.add_argument("folder", type=Path)
@@ -24,7 +35,18 @@ def main(argv=None):
             sub.add_argument("--answers", type=Path, nargs="+", required=True)
             sub.add_argument("--output", type=Path, help="new directory inside folder/private")
     args = parser.parse_args(argv)
-    if args.command == "prepare":
+    if args.command == "detail-prepare":
+        receipt = prepare_detail_trial(args.config, args.output)
+        result = {"status": receipt["status"], "folder": str(args.output), "formal_evaluation": False}
+    elif args.command == "detail-inspect":
+        result = inspect_detail_trial(args.folder)
+    elif args.command == "detail-record-exposure":
+        record = register_detail_trial_exposure(args.folder)
+        result = {"recorded_images": len(record["image_ids"]), "recorded_identities": len(record["individual_ids"])}
+    elif args.command == "detail-summarize":
+        from pferi.data.review_answers import summarize_detail_answers
+        result = summarize_detail_answers(args.folder, args.answers)
+    elif args.command == "prepare":
         receipt = prepare_qualification(args.config, args.output)
         result = {"status": receipt["status"], "folder": str(args.output), "formal_evaluation": False}
     elif args.command == "inspect":

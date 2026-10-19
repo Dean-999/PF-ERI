@@ -25,7 +25,7 @@ The current work is **R1 / stage 1 preparation**, under the [candidate evidence 
 
 The [implementation sequence and responsibility map](prd/pferi.md#implementation-sequence-and-repository-ownership) fixes steps 0-10. The [first batch, steps 0-5, passed its engineering acceptance](results/002_m3_pair_benchmark.md#first-implementation-batch--steps-0-5): the baseline is preserved, document/data/matcher boundaries checked and read-only entry points verified. Already-correct parts remain unchanged. Steps 6-10 depend on qualified supervision and evaluation capacity; refactoring does not complete R2-R5.
 
-The [minimum experiment admission decision](prd/pferi.md#minimum-experiment-admission-decision) holds the complete lateral-coat training route: the available annotations and inspected public CSV schemas do not provide an admitted training/reference path for every required output. No further photograph review is prepared until a concrete supervision route exists. This is a limit of the current resources, not a negative model-utility result. The next work is to establish that route or explicitly narrow the target, rather than expand the annotation platform or pose pipeline.
+The [minimum experiment admission decision](prd/pferi.md#minimum-experiment-admission-decision) holds the complete lateral-coat training route: the available annotations and inspected public CSV schemas do not provide an admitted training/reference path for every required output. The [relative-detail component trial](prd/pferi.md#relative-detail-component-trial) tests one concrete weak-signal assumption within a small review budget; it does not release the full-channel hold. This is a limit of the current resources, not a negative model-utility result.
 
 ## Local use
 
@@ -83,6 +83,27 @@ Generate a private descriptive summary from the saved collection and hash-verifi
 The read-only command replays the original answer mapping and reports completion, categorical agreement with explicit denominators, structural versus located detail UNKNOWN, assessor-derived channel states, timing and source/provider-class strata. Its JSON contains private case/reference information and verbatim reasons; do not include it in assessor handouts. Missing or incomplete answers do not enter agreement denominators. Agreement, including agreement on UNKNOWN, is not evidence accuracy or automatic adjudication. The command prints JSON to stdout and writes no files; capture it with shell redirection to a fresh file when a saved summary is needed. Do not overwrite a saved report. Original exports at the receipt's recorded paths are required for regeneration. Timing includes displayed/idle time rather than observed attention.
 
 Collection validates packet bindings, maps the randomized display sides back to the canonical pair and retains independent judgments without automatic adjudication. Unstarted, incomplete, explicit UNKNOWN and technical-failure cases remain distinct. The original exports and preparation are unchanged. Qualification observations enter the canonical result record only when that defined stage closes; material preparation does not complete R1.
+
+### Relative-detail component trial
+
+The separate single-image perturbation trial uses three fresh development images, one per source, with one fixed-blur comparison and one pixel-identical sham per case. Two independent assessors inspect local marking detail, each for up to three cases or 10 minutes, with earlier stopping allowed. No identity answer, usable/unusable label or model run is involved. Its ordinal answers are not imported as pair-evidence targets, and same-session native-context ratings are not independent real-image validation. The [PRD](prd/pferi.md#relative-detail-component-trial) freezes selection, transformation, budget and advance/repair/stop criteria before generation.
+
+```sh
+.venv/bin/python scripts/prepare_review.py detail-prepare
+.venv/bin/python scripts/prepare_review.py detail-inspect local_data/learning/detail_trial
+.venv/bin/python scripts/prepare_review.py detail-record-exposure local_data/learning/detail_trial
+```
+
+Preparation refuses to overwrite existing material. Give only `local_data/learning/detail_trial/assessor_a.zip` to A and `assessor_b.zip` to B. Extract and open `index.html` locally; never share `private/`. All scientific fields start blank; prior recognition unlocks a case, and native 100% inspection is available. Download the original JSON before closing and by 10 minutes. The first download freezes the entire session; no autosave or network submission occurs. Keep unfinished cases with a note, and do not discuss cases until both first exports are saved. Over-ceiling exports remain in the record but cannot satisfy the advance condition. Preserve each original unchanged. The original six-pair exercise stays closed.
+
+After both exports are available, inspect them without writing or adjudicating:
+
+```sh
+.venv/bin/python scripts/prepare_review.py detail-summarize local_data/learning/detail_trial \
+  --answers /absolute/path/to/assessor_a_answers.json /absolute/path/to/assessor_b_answers.json
+```
+
+The private JSON summary binds original files and reports per-condition comparisons, missing/incomplete/technical cases and categorical flags. Anatomical-basis review remains necessary before a trial decision; no automatic training targets or evidence-validity result are produced. Keep preparation progress out of the result record until this bounded human trial closes.
 
 Real model loading, inference and training are user-local operations. Optional runtime dependencies are available through `uv sync --extra matcher`; installing them is not a model run. No learned-E training or identity experiment command exists until its specification is qualified. Do not use archived run scripts as current commands.
 

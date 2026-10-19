@@ -17,6 +17,7 @@ from PIL import Image
 from pferi.data.core import sha256_file, source_path, load_config
 from pferi.data.evidence import (
     _object, _list, _identifier, _finite_number, _reject_constant, _reject_duplicate_keys,
+    _enum, _reason,
     load_learning_bundle, validate_learning_bundle, summarize_learning_bundle,
     derive_channel_state,
 )
@@ -32,6 +33,141 @@ COMPONENT_FIELDS = (
 )
 COMPONENT_STATES = ("YES", "NO", "UNKNOWN")
 CHANNEL_STATES = ("USABLE", "UNUSABLE", "UNKNOWN")
+DETAIL_RANKS = ("A_CLEARER", "B_CLEARER", "INDISTINGUISHABLE", "UNASSESSABLE")
+
+
+def _validated_detail_export(record, packet):
+    """Validate a separate relative-signal export; never create evidence targets."""
+    _object(record, {"schema_version", "packet_id", "assessor_id", "session_wall_seconds", "judgments"}, "detail answers")
+    if record["schema_version"] != "pferi.detail_trial_answers.1":
+        raise ValueError("unsupported detail answer schema")
+    for key in ("packet_id", "assessor_id"):
+        if record[key] != packet[key]:
+            raise ValueError(f"detail answer {key} does not match packet")
+    if _finite_number(record["session_wall_seconds"], "session_wall_seconds") < 0:
+        raise ValueError("session_wall_seconds must be nonnegative")
+    cases = {case["case_id"]: case for case in packet["cases"]}
+    judgments = {}
+    for item in _list(record["judgments"], "judgments"):
+        _object(item, {"case_id", "prior_exposure", "status", "components", "reason", "technical_failure"}, "detail judgment")
+        case_id = _identifier(item["case_id"], "case_id")
+        if case_id not in cases or case_id in judgments:
+            raise ValueError("unknown or duplicate detail case_id")
+        _enum(item["prior_exposure"], COMPONENT_STATES, "prior_exposure")
+        _reason(item["reason"], "reason")
+        status = _enum(item["status"], ("COMPLETE", "INCOMPLETE", "TECHNICAL_FAILURE"), "status")
+        if status == "TECHNICAL_FAILURE":
+            failure = _object(item["technical_failure"], {"stage", "reason"}, "technical_failure")
+            if failure["stage"] != "image_delivery" or item["components"] is not None:
+                raise ValueError("invalid detail delivery failure")
+            _reason(failure["reason"], "technical failure reason")
+        elif item["technical_failure"] is not None:
+            raise ValueError("a scientific judgment cannot contain a delivery failure")
+        elif status == "INCOMPLETE":
+            if item["components"] is not None:
+                raise ValueError("incomplete detail judgments have null components")
+        else:
+            components = _object(item["components"], {"visibility", "native_detail", "comparisons"}, "detail components")
+            for key in ("visibility", "native_detail"):
+                _enum(components[key], COMPONENT_STATES, key)
+            expected = {comparison["comparison_id"] for comparison in cases[case_id]["comparisons"]}
+            comparisons = {}
+            for comparison in _list(components["comparisons"], "comparisons"):
+                _object(comparison, {"comparison_id", "relative_detail"}, "comparison answer")
+                identifier = _identifier(comparison["comparison_id"], "comparison_id")
+                if identifier not in expected or identifier in comparisons:
+                    raise ValueError("unknown or duplicate detail comparison_id")
+                comparisons[identifier] = _enum(comparison["relative_detail"], DETAIL_RANKS, "relative_detail")
+            if set(comparisons) != expected:
+                raise ValueError("complete detail judgment is missing comparisons")
+            if components["visibility"] != "YES" and (
+                components["native_detail"] != "UNKNOWN" or any(rank != "UNASSESSABLE" for rank in comparisons.values())
+            ):
+                raise ValueError("unlocated detail requires UNKNOWN and UNASSESSABLE")
+        judgments[case_id] = item
+    return judgments
+
+
+def summarize_detail_answers(folder, answer_paths):
+    """Read both original ordinal exports; retain all cases and require rationale review."""
+    from pferi.data.detail_trial import inspect_detail_trial
+
+    root = Path(folder).resolve()
+    preparation = inspect_detail_trial(root)["preparation"]
+    answers, bindings, timing = {}, {}, {}
+    for path in answer_paths:
+        record, digest = _read_json(path)
+        assessor = record.get("assessor_id") if isinstance(record, dict) else None
+        if assessor not in preparation["packets"] or assessor in answers:
+            raise ValueError("provide one original detail export from each distinct assessor")
+        packet, _ = _read_json(root / preparation["packets"][assessor]["path"])
+        answers[assessor] = _validated_detail_export(record, packet)
+        bindings[assessor] = {"path": str(Path(path).resolve()), "sha256": digest}
+        timing[assessor] = record["session_wall_seconds"]
+    if set(answers) != {"assessor_a", "assessor_b"}:
+        raise ValueError("both detail assessor exports are required")
+    over_budget = {assessor: seconds > 600 for assessor, seconds in timing.items()}
+    cases = []
+    for selected in preparation["selected_cases"]:
+        row = {
+            "selection_id": selected["selection_id"], "source": selected["source"],
+            "source_technical_failure": selected["technical_failure"], "judgments": {},
+        }
+        for assessor, packet in preparation["packets"].items():
+            public_id = next((key for key, value in packet["case_mapping"].items()
+                              if value == selected["selection_id"]), None)
+            judgment = answers[assessor].get(public_id)
+            if judgment is None:
+                row["judgments"][assessor] = {"status": "MISSING"}
+                continue
+            mapped = {**judgment, "comparisons": []}
+            if judgment["status"] == "COMPLETE":
+                for comparison in judgment["components"]["comparisons"]:
+                    mapping = packet["comparison_mapping"][public_id][comparison["comparison_id"]]
+                    rank = comparison["relative_detail"]
+                    if rank in ("A_CLEARER", "B_CLEARER"):
+                        clearer_side = rank[0].lower()
+                        canonical = "ORIGINAL_CLEARER" if clearer_side == mapping["original_side"] else "TRANSFORMED_CLEARER"
+                    else:
+                        canonical = rank
+                    mapped["comparisons"].append({**comparison, "condition": mapping["condition"], "canonical_rank": canonical})
+            row["judgments"][assessor] = mapped
+        informative = selected["technical_failure"] is None and all(
+            judgment["status"] == "COMPLETE" and judgment["prior_exposure"] == "NO"
+            and judgment["components"]["visibility"] == "YES"
+            and judgment["components"]["native_detail"] == "YES"
+            for judgment in row["judgments"].values()
+        )
+        comparisons = [comparison for judgment in row["judgments"].values()
+                       for comparison in judgment.get("comparisons", [])]
+        row["categorical_flags"] = {
+            "informative_pending_anatomical_review": informative,
+            "sham_difference_claim": any(item["condition"] == "SHAM" and item["relative_detail"] in ("A_CLEARER", "B_CLEARER") for item in comparisons),
+            "blur_reversal_on_informative_case": informative and any(item["condition"] == "GAUSSIAN_BLUR" and item["canonical_rank"] == "TRANSFORMED_CLEARER" for item in comparisons),
+            "all_expected_pending_anatomical_review": informative and all(
+                item["canonical_rank"] == ("ORIGINAL_CLEARER" if item["condition"] == "GAUSSIAN_BLUR" else "INDISTINGUISHABLE")
+                for item in comparisons
+            ),
+        }
+        cases.append(row)
+    return {
+        "schema_version": "pferi.detail_trial_summary.1",
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "preparation_sha256": sha256_file(root / "private/preparation.json"),
+        "implementation_sha256": sha256_file(Path(__file__).resolve()),
+        "raw_answers": bindings, "session_wall_seconds": timing,
+        "session_exceeds_ceiling": over_budget,
+        "budget_compliance": "NOT_ESTABLISHED" if any(over_budget.values()) else "WITHIN_SESSION_CEILING",
+        "scientific_disposition": "PENDING_ANATOMICAL_BASIS_REVIEW",
+        "automatic_adjudication": False, "training_targets_created": False,
+        "selected_case_count": len(cases), "cases": cases,
+        "categorical_flags": {
+            "sham_difference_claim": any(row["categorical_flags"]["sham_difference_claim"] for row in cases),
+            "blur_reversal_on_informative_case": any(row["categorical_flags"]["blur_reversal_on_informative_case"] for row in cases),
+            "all_expected_pending_anatomical_review": not any(over_budget.values()) and len(cases) == 3 and all(row["categorical_flags"]["all_expected_pending_anatomical_review"] for row in cases),
+        },
+        "interpretation": "Stimulus-relative judgments only; no absolute evidence labels, attention-time estimate or real-pair utility claim.",
+    }
 
 
 def _read_json(path):

@@ -804,3 +804,174 @@ def render_review_page(packet: dict[str, Any]) -> str:
     encoded = json.dumps(public_packet, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     encoded = encoded.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return _HTML.replace("__PACKET__", encoded)
+
+
+def _detail_packet(packet: dict[str, Any]) -> dict[str, Any]:
+    packet = _object(packet, _PACKET_KEYS, "packet")
+    expected = {
+        "schema_version": "pferi.detail_trial_packet.1",
+        "rubric_version": "pferi.relative_detail.1",
+        "input_condition": "DATASET_MASK_BBOX_NATIVE_RGB",
+        "time_limit_minutes": 10,
+    }
+    for field, value in expected.items():
+        if packet[field] != value or type(packet[field]) is not type(value):
+            raise ValueError(f"packet.{field} is unsupported")
+    _opaque_hex(packet["packet_id"], "packet.packet_id")
+    if packet["assessor_id"] not in ("assessor_a", "assessor_b"):
+        raise ValueError("unsupported assessor_id")
+    if not isinstance(packet["cases"], list) or len(packet["cases"]) > 3:
+        raise ValueError("detail trial has at most three cases")
+    case_ids, comparison_ids = set(), set()
+    for case in packet["cases"]:
+        _object(case, {"case_id", "context", "comparisons"}, "case")
+        _opaque_hex(case["case_id"], "case.case_id")
+        if case["case_id"] in case_ids:
+            raise ValueError("duplicate detail case")
+        case_ids.add(case["case_id"])
+        if not isinstance(case["comparisons"], list) or len(case["comparisons"]) != 2:
+            raise ValueError("each detail case needs two comparisons")
+        images = [case["context"]]
+        for comparison in case["comparisons"]:
+            _object(comparison, {"comparison_id", "images"}, "comparison")
+            _opaque_hex(comparison["comparison_id"], "comparison.comparison_id")
+            if comparison["comparison_id"] in comparison_ids:
+                raise ValueError("duplicate detail comparison")
+            comparison_ids.add(comparison["comparison_id"])
+            images.extend(_object(comparison["images"], {"a", "b"}, "comparison.images").values())
+        for item in images:
+            _object(item, {"asset", "width", "height"}, "image")
+            if not isinstance(item["asset"], str) or not _ASSET.fullmatch(item["asset"]):
+                raise ValueError("image.asset must be images/<opaque-hex>.png")
+            if any(type(item[key]) is not int or item[key] <= 0 for key in ("width", "height")):
+                raise ValueError("image dimensions must be positive integers")
+            if (item["width"], item["height"]) != (case["context"]["width"], case["context"]["height"]):
+                raise ValueError("detail versions must preserve dimensions")
+    return packet
+
+
+_DETAIL_HTML = r'''<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local marking detail trial</title>
+<style>
+body{font:16px/1.5 system-ui;margin:1rem auto;padding:0 1rem;max-width:1100px;color:#172554;background:#f8fafc}
+section{border:1px solid #94a3b8;background:white;padding:1rem;margin:1rem 0}label{display:block;margin:.7rem 0}
+select,textarea,button{font:inherit;padding:.4rem;max-width:100%}textarea{display:block;width:95%;min-height:4rem}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.viewport{overflow:auto;max-height:520px}
+img{display:block;max-width:100%;max-height:500px}img.native{max-width:none;max-height:none}
+.error{color:#a11}button{margin:.3rem}button:disabled{opacity:.6}@media(max-width:700px){.pair{grid-template-columns:1fr}}
+</style>
+<h1>Local marking detail trial</h1>
+<p>Up to three cases or 10 minutes; stop earlier if needed. Work independently. Do not discuss cases until both original exports are saved.</p>
+<p>This tests a candidate relative signal, not animal identity or a trained model. Inspect the lateral torso from shoulder to haunch, excluding head, tail and limbs. Name the anatomical portion examined in your note.</p>
+<p>A small locatable patch counts as visible. Readable detail means marking boundaries and local arrangement, or a clear absence of markings, can be assessed. Do not judge general attractiveness or brightness. Compare that same anatomical patch in A and B. Choose indistinguishable when appropriate; use unassessable if you cannot make the comparison.</p>
+<p>Some versions may look identical. No default scientific answers are supplied. Native-image answers in this comparison session are not an independent real-image validation set.</p>
+<p>No autosave. Download once before closing; the first download freezes all answers. Re-downloads are identical. Timing includes idle time, not measured attention.</p>
+<button id="native" type="button">Native 100%</button><p id="clock" role="status"></p>
+<main id="cases"></main><button id="download" type="button">Download JSON answers</button><p id="message" role="status"></p>
+<script>
+"use strict";
+const PACKET = __PACKET__;
+const startedAt = performance.now();
+const LIMIT = 10 * 60 * 1000;
+let firstPayload = null, nativeView = false;
+const states = [];
+function element(tag, text, parent) {
+  const node = document.createElement(tag); if (text) node.textContent = text; parent.appendChild(node); return node;
+}
+function selector(label, choices, parent) {
+  const wrapper = element("label", label, parent), control = element("select", "", wrapper);
+  for (const [value,text] of [["","Choose explicitly"],...choices]) {
+    const option = element("option", text, control); option.value = value;
+  }
+  return control;
+}
+function image(info, label, parent, state) {
+  element("p",label,parent); const viewport = element("div","",parent); viewport.className = "viewport";
+  const img = element("img","",viewport); img.alt = label; img.width = info.width; img.height = info.height;
+  img.style.height = "auto"; img.style.width = "auto";
+  img.addEventListener("error", () => {
+    state.failure = {stage:"image_delivery",reason:`Could not display ${info.asset}`};
+    element("p",state.failure.reason,parent).className = "error"; update();
+  }); img.src = info.asset;
+}
+const categories = [["YES","YES"],["NO","NO"],["UNKNOWN","UNKNOWN"]];
+const ranks = [["A_CLEARER","A preserves more marking detail"],["B_CLEARER","B preserves more marking detail"],
+  ["INDISTINGUISHABLE","Indistinguishable marking detail"],["UNASSESSABLE","Cannot assess this patch"]];
+for (const [index,item] of PACKET.cases.entries()) {
+  const panel = element("section","",document.getElementById("cases")); element("h2",`Case ${index+1}`,panel);
+  const state = {case_id:item.case_id,failure:null,fields:[],comparisons:[]}; states.push(state);
+  state.exposure = selector("Prior recognition or exposure?",categories,panel);
+  const content = element("div","",panel); image(item.context,"Native context",content,state);
+  state.visibility = selector("Can you locate a lateral-torso patch?",categories,content);
+  state.detail = selector("Can you assess marking boundaries and local arrangement in that native patch?",categories,content);
+  state.fields.push(state.visibility,state.detail);
+  for (const [position,comparison] of item.comparisons.entries()) {
+    element("h3",`Comparison ${position+1}`,content); const pair = element("div","",content); pair.className = "pair";
+    for (const side of ["a","b"]) image(comparison.images[side],side.toUpperCase(),element("div","",pair),state);
+    const rank = selector("Compare marking detail in the same anatomical portion",ranks,content);
+    state.comparisons.push({comparison_id:comparison.comparison_id,control:rank}); state.fields.push(rank);
+  }
+  const noteLabel = element("label","Anatomical portion and reason, or a brief unfinished-work note",content);
+  state.reason = element("textarea","",noteLabel);
+  state.exposure.addEventListener("change",update);
+  state.visibility.addEventListener("change",() => {
+    state.detail.value = state.visibility.value === "YES" ? "" : "UNKNOWN";
+    for (const item of state.comparisons) item.control.value = state.visibility.value === "YES" ? "" : "UNASSESSABLE";
+    update();
+  });
+}
+function buildDetailJudgment(state) {
+  if (state.technical_failure) return {case_id:state.case_id,prior_exposure:state.prior_exposure||"UNKNOWN",
+    status:"TECHNICAL_FAILURE",components:null,reason:state.technical_failure.reason,technical_failure:state.technical_failure};
+  if (!state.prior_exposure) return null;
+  if (!state.reason.trim()) throw new Error("Add an anatomical reason or unfinished-work note to every started case.");
+  const complete = state.visibility && state.native_detail && state.comparisons.every(item=>item.relative_detail);
+  return {case_id:state.case_id,prior_exposure:state.prior_exposure,status:complete?"COMPLETE":"INCOMPLETE",
+    components:complete?{visibility:state.visibility,native_detail:state.native_detail,comparisons:state.comparisons}:null,
+    reason:state.reason.trim(),technical_failure:null};
+}
+function update() {
+  const expired = performance.now()-startedAt >= LIMIT;
+  document.getElementById("clock").textContent = firstPayload ? "Session frozen. Re-downloads are identical." :
+    expired ? "Time limit reached. Add unfinished-work notes and download." :
+    `Time remaining: ${Math.max(0,Math.ceil((LIMIT-(performance.now()-startedAt))/1000))} seconds`;
+  for (const state of states) {
+    state.exposure.disabled = Boolean(firstPayload)||expired||Boolean(state.failure);
+    for (const field of state.fields) field.disabled = Boolean(firstPayload)||expired||!state.exposure.value||Boolean(state.failure)||
+      (field!==state.visibility&&state.visibility.value!=="YES");
+    state.reason.disabled = Boolean(firstPayload)||!state.exposure.value||Boolean(state.failure);
+  }
+}
+document.getElementById("native").addEventListener("click",() => {
+  nativeView = !nativeView; for (const img of document.querySelectorAll("img")) img.classList.toggle("native",nativeView);
+  document.getElementById("native").textContent = nativeView ? "Fit to window" : "Native 100%";
+});
+document.getElementById("download").addEventListener("click",() => {
+  try {
+    let payload = firstPayload;
+    if (!payload) {
+      const judgments = states.map(state=>buildDetailJudgment({case_id:state.case_id,prior_exposure:state.exposure.value,
+        visibility:state.visibility.value,native_detail:state.detail.value,reason:state.reason.value,technical_failure:state.failure,
+        comparisons:state.comparisons.map(item=>({comparison_id:item.comparison_id,relative_detail:item.control.value}))})).filter(Boolean);
+      if (!judgments.length) throw new Error("Start a case before downloading.");
+      payload = JSON.stringify({schema_version:"pferi.detail_trial_answers.1",packet_id:PACKET.packet_id,assessor_id:PACKET.assessor_id,
+        session_wall_seconds:(performance.now()-startedAt)/1000,judgments},null,2)+"\n";
+    }
+    const url = URL.createObjectURL(new Blob([payload],{type:"application/json"}));
+    const link = element("a","",document.body); link.href = url;
+    link.download = `pferi-detail-answers-${PACKET.packet_id}-${PACKET.assessor_id}.json`; link.click(); link.remove();
+    URL.revokeObjectURL(url); firstPayload = payload; update();
+    document.getElementById("message").textContent = "Keep the original downloaded JSON unchanged. Do not discuss cases until both exports are saved.";
+  } catch(error) { document.getElementById("message").textContent = error.message; }
+});
+update(); setInterval(update,1000);
+</script></html>'''
+
+
+def render_detail_trial_page(packet: dict[str, Any]) -> str:
+    """Render the bounded relative-detail task without exposing transformation labels."""
+    public = _detail_packet(packet)
+    encoded = json.dumps(public, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+    encoded = encoded.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return _DETAIL_HTML.replace("__PACKET__", encoded)
