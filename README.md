@@ -14,7 +14,7 @@ The [project-wide PRD](prd/pferi.md) defines the overall goals and acceptance cr
 
 | Deliverable | Current state |
 |---|---|
-| R1 — Task, data and supervision | First six-pair familiarization closed with REPAIR_REQUIRED; instructions, evidence references, assessors, diagnostic budget and data roles not yet qualified. |
+| R1 — Task, data and supervision | Familiarization closed with REPAIR_REQUIRED; existing-source assessment closed as NOT_READY_WITH_CURRENT_SOURCES. Evidence supervision/references, assessors, diagnostic budget and data roles remain unqualified. |
 | R2 — Trained evidence model E | Not started; no trained PF-ERI evidence checkpoint. |
 | R3 — Working M + E + policy system | Fixed matcher component available; E and learned acceptance policy absent. |
 | R4 — Fair locked comparison | Prospective requirements defined; execution protocol and numerical targets not frozen. |
@@ -24,6 +24,8 @@ The [project-wide PRD](prd/pferi.md) defines the overall goals and acceptance cr
 The current work is **R1 / stage 1 preparation**, under the [candidate evidence rubric and qualification gates](prd/pferi.md#r1-preparation-observable-target-and-data-contract). Human availability supports small independent reviews; bulk manual classification/annotation is not a default prerequisite. The private interchange importer and six-pair anonymous review workflow are available. Each of two assessors may review up to six pairs or 30 minutes, with earlier stopping allowed. This is candidate-rubric familiarization before construct qualification, the diagnostic or model development. Source masks and available pose annotations are reused only for their supported tasks; marking readability and anatomical correspondence still require qualified references. Automatic/weak training targets remain separate from independent evaluation, and adequate supervision within the small-review constraint is not yet established. Qualification-only DEVELOPMENT roles are explicit in the generated private bundle; training, validation and evaluation roles remain unassigned. Provider official individual labels are accepted for provider-label identity benchmarking; they are not evidence-sufficiency labels or independently established field truth.
 
 The [implementation sequence and responsibility map](prd/pferi.md#implementation-sequence-and-repository-ownership) fixes steps 0-10. The [first batch, steps 0-5, passed its engineering acceptance](results/002_m3_pair_benchmark.md#first-implementation-batch--steps-0-5): the baseline is preserved, document/data/matcher boundaries checked and read-only entry points verified. Already-correct parts remain unchanged. Steps 6-10 depend on qualified supervision and evaluation capacity; refactoring does not complete R2-R5.
+
+The [minimum experiment admission decision](prd/pferi.md#minimum-experiment-admission-decision) holds the complete lateral-coat training route: the available annotations and inspected public CSV schemas do not provide an admitted training/reference path for every required output. No further photograph review is prepared until a concrete supervision route exists. This is a limit of the current resources, not a negative model-utility result. The next work is to establish that route or explicitly narrow the target, rather than expand the annotation platform or pose pipeline.
 
 ## Local use
 
