@@ -88,6 +88,8 @@ Collection validates packet bindings, maps the randomized display sides back to 
 
 The separate single-image perturbation trial uses three fresh development images, one per source, with one fixed-blur comparison and one pixel-identical sham per case. Two independent assessors inspect local marking detail, each for up to three cases or 10 minutes, with earlier stopping allowed. No identity answer, usable/unusable label or model run is involved. Its ordinal answers are not imported as pair-evidence targets, and same-session native-context ratings are not independent real-image validation. The [PRD](prd/pferi.md#relative-detail-component-trial) freezes selection, transformation, budget and advance/repair/stop criteria before generation.
 
+Local handouts are prepared from commit `e9b7399`, with three selected/delivered cases and no preparation failures; independent exports and a trial decision are pending. Native-crop, blur/sham, source and archive checks pass. The synthetic HTTP browser flow and downloaded JSON were exercised; direct `file://` browser automation was rejected by the browser URL policy, so the documented extracted-file launch remains a user-local validation check. This preparation does not close the trial or complete R1.
+
 ```sh
 .venv/bin/python scripts/prepare_review.py detail-prepare
 .venv/bin/python scripts/prepare_review.py detail-inspect local_data/learning/detail_trial

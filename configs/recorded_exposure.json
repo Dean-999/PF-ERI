@@ -2,7 +2,7 @@
   "checkpoint_overlap": "UNKNOWN",
   "counts": {
     "recorded_identities": 293,
-    "recorded_images": 1034
+    "recorded_images": 1037
   },
   "historical_access": "UNKNOWN",
   "image_ids": [
@@ -1039,7 +1039,10 @@
     "23668_lynx_133",
     "24414_lynx_133",
     "32033_lynx_119",
-    "38365_lynx_092"
+    "38365_lynx_092",
+    "01382_lynx_271",
+    "22447_lynx_145",
+    "32139_lynx_034"
   ],
   "individual_ids": [
     "lynx_000",
@@ -1341,6 +1344,7 @@
   "sources": [
     "local_data/history/outputs/m3/raw_identity_inventory/result.json",
     "local_data/history/outputs/m3/identity_comparison_runs/run_raw_fixed/input.json",
-    "local_data/learning/qualification/private/learning.json"
+    "local_data/learning/qualification/private/learning.json",
+    "local_data/learning/detail_trial/private/preparation.json"
   ]
 }
