@@ -92,7 +92,9 @@ Collection validates packet bindings, maps the randomized display sides back to 
 
 This is the authorized, bounded follow-up to the repaired rubric, using the [PRD's fixed recipe](prd/pferi.md#selected-supervision-and-independent-evaluation-route). It checks whether all retained evidence components admit anatomically supported judgments within small review; it is not an identity task or a model evaluation. The independent ceiling is 45 minutes per assessor including instructions/export, followed only after both original exports are saved by at most 15 minutes of joint resolution. Stop earlier if needed; no replacement cases or automatic extension are allowed.
 
-Prepare once, inspect native-crop and packet bindings, then explicitly record selected-image exposure:
+The saved materials under `local_data/learning/measurability/` were generated from commit `a1e069f`: 12 selected/delivered pairs, 24 native crops, no selection gaps or preparation failures, and 18 identities assigned DEVELOPMENT for qualification only. Packet/archive bindings and native pixel parity are verified; no assessor exports or resolved references have been collected. Selected-image exposure is registered, while the preselection snapshot remains unchanged. Preparation does not close this check or enter the result record.
+
+The following commands document the completed preparation and registration. Use `inspect` for read-only verification; do not regenerate or redistribute the closed first exercise:
 
 ```sh
 .venv/bin/python scripts/prepare_review.py prepare --protocol measurability

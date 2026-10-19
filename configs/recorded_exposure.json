@@ -2,7 +2,7 @@
   "checkpoint_overlap": "UNKNOWN",
   "counts": {
     "recorded_identities": 293,
-    "recorded_images": 1037
+    "recorded_images": 1061
   },
   "historical_access": "UNKNOWN",
   "image_ids": [
@@ -1042,7 +1042,31 @@
     "38365_lynx_092",
     "01382_lynx_271",
     "22447_lynx_145",
-    "32139_lynx_034"
+    "32139_lynx_034",
+    "04530_lynx_240",
+    "08518_lynx_251",
+    "09258_lynx_244",
+    "09612_lynx_234",
+    "14005_lynx_248",
+    "15336_lynx_248",
+    "16296_lynx_259",
+    "17189_lynx_259",
+    "18036_lynx_221",
+    "18412_lynx_139",
+    "19036_lynx_210",
+    "20742_lynx_187",
+    "20754_lynx_187",
+    "22636_lynx_210",
+    "24121_lynx_145",
+    "24628_lynx_216",
+    "30450_lynx_149",
+    "32735_lynx_138",
+    "32752_lynx_138",
+    "33239_lynx_122",
+    "36665_lynx_198",
+    "39627_lynx_067",
+    "39650_lynx_022",
+    "39651_lynx_022"
   ],
   "individual_ids": [
     "lynx_000",
@@ -1345,6 +1369,7 @@
     "local_data/history/outputs/m3/raw_identity_inventory/result.json",
     "local_data/history/outputs/m3/identity_comparison_runs/run_raw_fixed/input.json",
     "local_data/learning/qualification/private/learning.json",
-    "local_data/learning/detail_trial/private/preparation.json"
+    "local_data/learning/detail_trial/private/preparation.json",
+    "local_data/learning/measurability/private/learning.json"
   ]
 }
