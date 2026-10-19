@@ -92,7 +92,7 @@ Collection validates packet bindings, maps the randomized display sides back to 
 
 This is the authorized, bounded follow-up to the repaired rubric, using the [PRD's fixed recipe](prd/pferi.md#selected-supervision-and-independent-evaluation-route). It checks whether all retained evidence components admit anatomically supported judgments within small review; it is not an identity task or a model evaluation. The independent ceiling is 45 minutes per assessor including instructions/export, followed only after both original exports are saved by at most 15 minutes of joint resolution. Stop earlier if needed; no replacement cases or automatic extension are allowed.
 
-The saved materials under `local_data/learning/measurability/` were generated from commit `a1e069f`: 12 selected/delivered pairs, 24 native crops, no selection gaps or preparation failures, and 18 identities assigned DEVELOPMENT for qualification only. Packet/archive bindings and native pixel parity are verified; no assessor exports or resolved references have been collected. Selected-image exposure is registered, while the preselection snapshot remains unchanged. Preparation does not close this check or enter the result record.
+The saved materials under `local_data/learning/measurability/` were generated from commit `a1e069f`: 12 selected/delivered pairs, 24 native crops, no selection gaps or preparation failures, and 18 identities assigned DEVELOPMENT for qualification only. Both original assessor exports are now bound in `private/collected/collection.json`, with 12 COMPLETE judgments each; the user confirmed independence before first export. The generated `private/collected/summary.json` reports descriptive raw-answer statistics, not evidence accuracy. One assessor-recognized case is excluded from primary blinded analysis; the full raw summary retains it. All 12 references remain UNADJUDICATED, and the authorized joint review has not yet occurred. Selected-image exposure is registered, while the preselection snapshot remains unchanged. Collection does not close this check or enter the result record.
 
 The following commands document the completed preparation and registration. Use `inspect` for read-only verification; do not regenerate or redistribute the closed first exercise:
 
@@ -100,6 +100,12 @@ The following commands document the completed preparation and registration. Use 
 .venv/bin/python scripts/prepare_review.py prepare --protocol measurability
 .venv/bin/python scripts/prepare_review.py inspect local_data/learning/measurability
 .venv/bin/python scripts/prepare_review.py record-exposure local_data/learning/measurability
+```
+
+Read the saved original-answer summary without editing judgments or generating resolutions:
+
+```sh
+.venv/bin/python scripts/prepare_review.py summarize local_data/learning/measurability/private/collected
 ```
 
 Preparation refuses to overwrite existing material. Deliver only the respective `local_data/learning/measurability/assessor_a.zip` or `assessor_b.zip`. Each assessor extracts their own archive and opens `index.html`; opening it starts the session timer. Do not start the other assessor's page, share answers before both first exports, reload to change answers, or deliver `private/`. Preserve the first downloaded JSON unchanged. Keep any later joint anatomical rationale and its duration separate from those exports. Source masks define the native crop only; no identity answer, model suggestion or enhancement is requested. Private PRD/exposure snapshots and producer hashes identify generation provenance; inspection does not require current producer hashes to match, but still checks the canonical native-crop pixels. A future crop-contract change needs an explicit compatibility decision. Inspection does not qualify the references or complete A/R1.
