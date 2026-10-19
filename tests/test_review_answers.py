@@ -12,7 +12,9 @@ from pferi.data.evidence import load_learning_bundle, evidence_target, summarize
 from pferi.data.review_answers import (
     collect_review_answers, inspect_review_preparation, summarize_review_answers,
 )
-from pferi.data.review_materials import prepare_qualification, load_review_inventory
+from pferi.data.review_materials import (
+    load_review_inventory, prepare_qualification, register_qualification_exposure,
+)
 from test_review_materials import _fixture
 
 
@@ -79,6 +81,44 @@ def test_collector_preserves_originals_maps_display_sides_and_does_not_adjudicat
         collect_review_answers(root, paths, output)
     with pytest.raises(ValueError, match="private directory"):
         collect_review_answers(root, paths, root / "assessor_a/collected")
+
+
+def test_measurability_packet_inspection_and_collection_verify_protocol_snapshot(tmp_path):
+    config, closed, *_ = _fixture(tmp_path / "source", measurability=True)
+    root = tmp_path / "measurability"
+    preparation = prepare_qualification(config, root, closed_input_path=closed, protocol="measurability")
+    receipt_path = root / "private/preparation.json"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    receipt["implementation_files"][0]["sha256"] = "0" * 64
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    inspection = inspect_review_preparation(root)
+    assert inspection["status"] == "ARTIFACT_BINDINGS_VERIFIED"
+    assert inspection["delivered_cases"] == {"assessor_a": 12, "assessor_b": 12}
+
+    paths = []
+    for assessor, binding in preparation["packets"].items():
+        answer_path = tmp_path / f"{assessor}-measurability.json"
+        answer_path.write_text(json.dumps({
+            "schema_version": "pferi.review_answers.1", "packet_id": binding["packet_id"],
+            "assessor_id": assessor, "session_wall_seconds": 0, "judgments": [],
+        }), encoding="utf-8")
+        paths.append(answer_path)
+    collected = collect_review_answers(root, paths, root / "private/collected")
+    assert collected["automatic_resolution"] is False
+    collected_bundle = load_learning_bundle(
+        root / "private/collected/learning.json", load_review_inventory(config),
+    )
+    assert len(collected_bundle["cases"]) == 12
+
+    snapshot = root / "private/protocol.txt"
+    exposure = load_config(config)["paths"]["exposure"]
+    exposure_before = Path(exposure).read_bytes()
+    snapshot.write_bytes(snapshot.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="preparation input changed: protocol"):
+        inspect_review_preparation(root)
+    with pytest.raises(ValueError, match="protocol snapshot changed"):
+        register_qualification_exposure(root)
+    assert Path(exposure).read_bytes() == exposure_before
 
 
 @pytest.mark.parametrize("defect", ["wrong_packet", "duplicate_case", "invalid_component", "duplicate_assessor"])

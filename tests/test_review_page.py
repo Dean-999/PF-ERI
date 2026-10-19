@@ -33,6 +33,8 @@ def packet() -> dict:
 def test_page_is_anonymous_offline_and_requires_explicit_review_actions() -> None:
     html = render_review_page(packet())
 
+    assert "<title>Anonymous pair familiarization</title>" in html
+    assert "<h1>Anonymous pair familiarization</h1>" in html
     assert "Candidate-rubric familiarization only" in html
     assert "up to six pairs or 30 minutes, whichever comes first" in html
     assert "Do not discuss cases until both assessors have saved their exports" in html
@@ -75,6 +77,71 @@ def test_packet_rejects_source_metadata_and_nonlocal_asset_paths() -> None:
     with_path["cases"][0]["images"]["a"]["asset"] = "../source.jpg"
     with pytest.raises(ValueError, match="images/<opaque-hex>.png"):
         render_review_page(with_path)
+
+
+def test_45_minute_packet_has_twelve_case_cap_and_stops_judgments_but_allows_export() -> None:
+    packet_45 = deepcopy(packet())
+    packet_45["time_limit_minutes"] = 45
+    template = packet_45["cases"][0]
+    packet_45["cases"] = []
+    for index in range(12):
+        case = deepcopy(template)
+        case["case_id"] = f"{index + 1:02x}"
+        for side in ("a", "b"):
+            case["images"][side]["asset"] = f"images/{index + 1:02x}{side.encode().hex()}.png"
+        packet_45["cases"].append(case)
+
+    html = render_review_page(packet_45)
+    assert "<title>Anonymous pair evidence review</title>" in html
+    assert "<h1>Anonymous pair evidence review</h1>" in html
+    assert "Full-component measurability and review-cost check only" in html
+    assert "Anonymous pair familiarization" not in html
+    assert "Candidate-rubric familiarization only" not in html
+    assert "up to twelve pairs or 45 minutes" in html
+    assert "const LIMIT_MS = 45 * 60 * 1000;" in html
+    too_many = deepcopy(packet_45)
+    too_many["cases"].append(deepcopy(too_many["cases"][0]))
+    too_many["cases"][-1]["case_id"] = "ff"
+    with pytest.raises(ValueError, match="at most 12 cases"):
+        render_review_page(too_many)
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is required to exercise the 45-minute cutoff")
+    script = html.split("<script>", 1)[1].split("</script>", 1)[0]
+    functions = []
+    for name in ("clockNow", "lockedCount", "allCasesLocked", "reviewStopped", "canEdit", "updateProgress"):
+        match = re.search(rf"^function {name}\b[\s\S]*?^\}}", script, re.MULTILINE)
+        assert match is not None
+        functions.append(match.group(0))
+    update_controls = re.search(r"^  function updateControls\b[\s\S]*?^  \}", script, re.MULTILINE)
+    assert update_controls is not None
+    packet_declaration = next(line for line in script.splitlines() if line.startswith("const PACKET = "))
+    limit_declaration = next(line for line in script.splitlines() if line.startswith("const LIMIT_MS = "))
+    harness = "\n".join([
+        'const assert = require("node:assert/strict");',
+        packet_declaration, limit_declaration,
+        'let now=0,finished=false,firstExportPayload=null,currentIndex=0;',
+        'const pageStartedAt=0,performance={now:()=>now};',
+        'const state={started:true,locked:null,prior_exposure:"NO",a:{visibility:"",detail:""},b:{visibility:"",detail:""},same_side:"",common_extent:"",reason:""};',
+        'const drafts=[state];let refreshCurrentCase=()=>{};',
+        'const priorSelect={},sameSide={},extent={},reason={},lock={},relationHelp={},validation={};',
+        'const imageInputs={a:{visibility:{},detail:{},structural:{}},b:{visibility:{},detail:{},structural:{}}};',
+        'const imageCards={a:{updateVisibility(){}},b:{updateVisibility(){}}};',
+        'const refreshValidation=()=>true,updateNavigation=()=>{};',
+        'const ids={"case-progress":{},"time-remaining":{},"review-status":{},"export-answers":{}};',
+        'const document={getElementById:(id)=>ids[id]};',
+        *functions, update_controls.group(0),
+        'assert.equal(LIMIT_MS,2700000);',
+        'updateControls();assert.equal(imageInputs.a.visibility.disabled,false);',
+        'now=LIMIT_MS;updateControls();',
+        'assert.equal(reviewStopped(),true);assert.equal(priorSelect.disabled,true);',
+        'assert.equal(imageInputs.a.visibility.disabled,true);assert.equal(sameSide.disabled,true);',
+        'assert.equal(reason.disabled,false);assert.equal(lock.disabled,true);',
+        'updateProgress();assert.equal(ids["export-answers"].disabled,false);',
+    ])
+    result = subprocess.run([node, "-e", harness], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
 
 
 def test_case_timer_pauses_between_cases_and_session_clock_includes_idle() -> None:

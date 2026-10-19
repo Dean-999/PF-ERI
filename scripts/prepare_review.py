@@ -19,7 +19,8 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare", help="create one preparation; refuses to overwrite")
     prepare.add_argument("--config", type=Path, default=root / "configs/resources.yaml")
-    prepare.add_argument("--output", type=Path, default=root / "local_data/learning/qualification")
+    prepare.add_argument("--protocol", choices=("familiarization", "measurability"), default="familiarization")
+    prepare.add_argument("--output", type=Path)
     detail = commands.add_parser("detail-prepare", help="prepare the bounded relative-detail component trial")
     detail.add_argument("--config", type=Path, default=root / "configs/resources.yaml")
     detail.add_argument("--output", type=Path, default=root / "local_data/learning/detail_trial")
@@ -47,8 +48,10 @@ def main(argv=None):
         from pferi.data.review_answers import summarize_detail_answers
         result = summarize_detail_answers(args.folder, args.answers)
     elif args.command == "prepare":
-        receipt = prepare_qualification(args.config, args.output)
-        result = {"status": receipt["status"], "folder": str(args.output), "formal_evaluation": False}
+        default_folder = "measurability" if args.protocol == "measurability" else "qualification"
+        output = args.output or root / "local_data/learning" / default_folder
+        receipt = prepare_qualification(args.config, output, protocol=args.protocol)
+        result = {"status": receipt["status"], "folder": str(output), "formal_evaluation": False}
     elif args.command == "inspect":
         result = inspect_review_preparation(args.folder)
     elif args.command == "record-exposure":

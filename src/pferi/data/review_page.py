@@ -36,11 +36,12 @@ def _public_packet(packet: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("packet.rubric_version is unsupported")
     if packet["input_condition"] != "DATASET_MASK_BBOX_NATIVE_RGB":
         raise ValueError("packet.input_condition is unsupported")
-    if type(packet["time_limit_minutes"]) is not int or packet["time_limit_minutes"] != 30:
-        raise ValueError("packet.time_limit_minutes must be 30")
+    if type(packet["time_limit_minutes"]) is not int or packet["time_limit_minutes"] not in {30, 45}:
+        raise ValueError("packet.time_limit_minutes must be 30 or 45")
+    max_cases = 6 if packet["time_limit_minutes"] == 30 else 12
     cases = packet["cases"]
-    if not isinstance(cases, list) or len(cases) > 6:
-        raise ValueError("packet.cases must be a list of at most six cases")
+    if not isinstance(cases, list) or len(cases) > max_cases:
+        raise ValueError(f"packet.cases must be a list of at most {max_cases} cases")
 
     public_cases = []
     case_ids = set()
@@ -87,7 +88,7 @@ _HTML = r'''<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Anonymous pair familiarization</title>
+  <title>__PAGE_TITLE__</title>
   <style>
     :root { color-scheme: light; font: 16px/1.45 system-ui, sans-serif; color: #1e293b; background: #f5f7fa; }
     * { box-sizing: border-box; }
@@ -134,12 +135,12 @@ _HTML = r'''<!doctype html>
 <body>
 <main>
   <header>
-    <h1>Anonymous pair familiarization</h1>
-    <p class="muted">Candidate-rubric familiarization only. This exercise does not establish rubric qualification, accuracy, or statistical validity.</p>
+    <h1>__PAGE_TITLE__</h1>
+    <p class="muted">__PAGE_PURPOSE__</p>
     <p id="review-status" class="status" role="status" aria-live="polite"></p>
   </header>
   <section class="card instructions" aria-label="Instructions">
-    <p>Review up to six pairs or 30 minutes, whichever comes first. Stop and export unfinished work when either limit is reached.</p>
+    <p>Review up to __CASE_LIMIT__ pairs or __TIME_LIMIT_MINUTES__ minutes, whichever comes first. Stop and export unfinished work when either limit is reached.</p>
     <p>Make your judgments independently. Do not discuss cases until both assessors have saved their exports. Preserve your first export unchanged.</p>
     <p>No autosave. Download your answers before closing or reloading this page; unsaved work exists only in this open page.</p>
     <p>The first download ends this session. Keep the page open until downloaded; a re-download is identical.</p>
@@ -168,7 +169,7 @@ _HTML = r'''<!doctype html>
 const PACKET = __PACKET__;
 const ANSWER_SCHEMA = "pferi.review_answers.1";
 const STATES = ["YES", "NO", "UNKNOWN"];
-const LIMIT_MS = 30 * 60 * 1000;
+const LIMIT_MS = __TIME_LIMIT_MINUTES__ * 60 * 1000;
 const pageStartedAt = clockNow();
 const drafts = PACKET.cases.map(() => ({
   started: false, activeSince: null, elapsed_ms: 0, prior_exposure: "", a: emptyImage(), b: emptyImage(),
@@ -271,7 +272,7 @@ function updateProgress() {
     : exported
       ? "The first download ended this session. Re-download uses the same saved answers."
     : stopped
-      ? (allCasesLocked() ? "All supplied cases are locked. Export is available." : "The 30-minute limit has been reached. Add a brief note to any unfinished started case, then export.")
+      ? (allCasesLocked() ? "All supplied cases are locked. Export is available." : `The ${PACKET.time_limit_minutes}-minute limit has been reached. Add a brief note to any unfinished started case, then export.`)
     : `Time remaining: ${minutes}:${String(seconds).padStart(2, "0")}`;
   document.getElementById("review-status").textContent = exported
     ? "The first download ended this session. Judgments are frozen; navigation and image scaling remain available."
@@ -803,7 +804,25 @@ def render_review_page(packet: dict[str, Any]) -> str:
     public_packet = _public_packet(packet)
     encoded = json.dumps(public_packet, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     encoded = encoded.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-    return _HTML.replace("__PACKET__", encoded)
+    case_limit = "six" if public_packet["time_limit_minutes"] == 30 else "twelve"
+    page_title, page_purpose = (
+        (
+            "Anonymous pair familiarization",
+            "Candidate-rubric familiarization only. This exercise does not establish rubric qualification, accuracy, or statistical validity.",
+        )
+        if public_packet["time_limit_minutes"] == 30 else
+        (
+            "Anonymous pair evidence review",
+            "Full-component measurability and review-cost check only. This exercise does not establish rubric qualification, accuracy, or statistical validity.",
+        )
+    )
+    return (
+        _HTML.replace("__PACKET__", encoded)
+        .replace("__PAGE_TITLE__", page_title)
+        .replace("__PAGE_PURPOSE__", page_purpose)
+        .replace("__CASE_LIMIT__", case_limit)
+        .replace("__TIME_LIMIT_MINUTES__", str(public_packet["time_limit_minutes"]))
+    )
 
 
 def _detail_packet(packet: dict[str, Any]) -> dict[str, Any]:

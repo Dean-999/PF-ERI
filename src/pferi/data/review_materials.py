@@ -31,13 +31,26 @@ from pferi.matcher import native_mask_rectangle_rgb
 
 
 SEED = 20261018
+MEASURABILITY_SEED = 20261020
 SOURCES = ("foe_bohemia", "foe_carpaths", "snpa")
+FAMILIARIZATION_PROTOCOL = "familiarization"
+MEASURABILITY_PROTOCOL = "measurability"
 RUBRIC_VERSION = "pferi.lateral_coat.1"
 INPUT_CONDITION = "DATASET_MASK_BBOX_NATIVE_RGB"
 PREPARATION_SCHEMA = "pferi.qualification_preparation.1"
 METHOD_VERSION = "pferi.qualification_materials.1"
+MEASURABILITY_METHOD_VERSION = "pferi.measurability_materials.1"
 LEARNING_SCHEMA = "pferi.learning.1"
 EXPOSURE_SCHEMA = "pferi.recorded_exposure.1"
+IMPLEMENTATION_FILES = (
+    "src/pferi/data/review_materials.py",
+    "src/pferi/data/review_page.py",
+    "src/pferi/data/core.py",
+    "src/pferi/data/evidence.py",
+    "src/pferi/matcher.py",
+    "src/pferi/mask_qa/qa.py",
+    "scripts/prepare_review.py",
+)
 
 
 class _CropFailure(ValueError):
@@ -200,6 +213,7 @@ def _load_context(
         "provider_rows": provider_by_image,
         "inventory": inventory,
         "recorded_identity_ids": exposure_individual_ids,
+        "recorded_image_ids": exposure_image_ids,
         "closed_image_ids": closed_image_ids,
         "inputs": input_records,
         "exposure_snapshot_bytes": exposure_bytes,
@@ -252,76 +266,114 @@ def _pick_same(rows: list[dict], identity: str, used_groups: set, rng: random.Ra
     return None
 
 
-def _select_cases(rows: list[dict]) -> list[dict]:
-    rng = random.Random(SEED)
-    selected_cases = []
+def _select_cases(
+    rows: list[dict],
+    *,
+    protocol: str = FAMILIARIZATION_PROTOCOL,
+) -> tuple[list[dict], list[dict]]:
+    measurability = protocol == MEASURABILITY_PROTOCOL
+    rng = random.Random(MEASURABILITY_SEED if measurability else SEED)
+    selected_cases, gaps = [], []
     used_identities, used_images, used_groups = set(), set(), set()
     for source in sorted(SOURCES):
         source_rows = [row for row in rows if row["source"] == source]
-        same_identities = sorted({row["individual_id"] for row in source_rows} - used_identities)
-        rng.shuffle(same_identities)
-        same = None
-        for identity in same_identities:
-            pair = _pick_same(source_rows, identity, used_groups, rng)
-            if pair is not None:
-                same = (identity, pair)
-                break
-        if same is None:
-            raise ValueError(f"cannot populate {source} SAME qualification case from eligible unused identities")
-        identity, pair = same
-        pair = list(pair)
-        rng.shuffle(pair)
-        selected_cases.append({"source": source, "label": "SAME", "identities": [identity, identity], "images": pair})
-        used_identities.add(identity)
-        used_images.update(row["image_id"] for row in pair)
-        used_groups.update((row["source"], row["encounter_id"]) for row in pair)
+        repetitions = (1, 2) if measurability else (1,)
+        for repetition in repetitions:
+            same_identities = sorted({row["individual_id"] for row in source_rows} - used_identities)
+            rng.shuffle(same_identities)
+            same = None
+            for identity in same_identities:
+                pair = _pick_same(source_rows, identity, used_groups, rng)
+                if pair is not None:
+                    same = (identity, pair)
+                    break
+            if same is None:
+                if not measurability:
+                    raise ValueError(f"cannot populate {source} SAME qualification case from eligible unused identities")
+                available = [
+                    row for row in source_rows
+                    if row["individual_id"] not in used_identities
+                    and row["image_id"] not in used_images
+                    and (row["source"], row["encounter_id"]) not in used_groups
+                ]
+                gaps.append({
+                    "source": source, "label": "SAME", "repetition": repetition,
+                    "status": "CAPACITY_GAP",
+                    "available_identity_count": len({row["individual_id"] for row in available}),
+                    "available_image_count": len(available),
+                    "available_acquisition_count": len({(row["source"], row["encounter_id"]) for row in available}),
+                })
+            else:
+                identity, pair = same
+                pair = list(pair)
+                rng.shuffle(pair)
+                selected_cases.append({
+                    "source": source, "label": "SAME", "identities": [identity, identity], "images": pair,
+                })
+                used_identities.add(identity)
+                used_images.update(row["image_id"] for row in pair)
+                used_groups.update((row["source"], row["encounter_id"]) for row in pair)
 
-        different_identities = sorted({row["individual_id"] for row in source_rows} - used_identities)
-        rng.shuffle(different_identities)
-        image_orders = {}
-        for different_identity in different_identities:
-            candidates = sorted(
-                (row for row in source_rows if row["individual_id"] == different_identity),
-                key=lambda row: row["image_id"],
-            )
-            rng.shuffle(candidates)
-            image_orders[different_identity] = candidates
-        different = None
-        for left_identity, right_identity in itertools.combinations(different_identities, 2):
-            for left in image_orders[left_identity]:
-                left_group = (left["source"], left["encounter_id"])
-                if left_group in used_groups:
-                    continue
-                for right in image_orders[right_identity]:
-                    right_group = (right["source"], right["encounter_id"])
-                    if right_group != left_group and right_group not in used_groups:
-                        different = (left_identity, right_identity, left, right)
+            different_identities = sorted({row["individual_id"] for row in source_rows} - used_identities)
+            rng.shuffle(different_identities)
+            image_orders = {}
+            for identity in different_identities:
+                candidates = sorted(
+                    (row for row in source_rows if row["individual_id"] == identity),
+                    key=lambda row: row["image_id"],
+                )
+                rng.shuffle(candidates)
+                image_orders[identity] = candidates
+            different = None
+            for left_identity, right_identity in itertools.combinations(different_identities, 2):
+                for left in image_orders[left_identity]:
+                    left_group = (left["source"], left["encounter_id"])
+                    if left_group in used_groups:
+                        continue
+                    for right in image_orders[right_identity]:
+                        right_group = (right["source"], right["encounter_id"])
+                        if right_group != left_group and right_group not in used_groups:
+                            different = (left_identity, right_identity, left, right)
+                            break
+                    if different is not None:
                         break
                 if different is not None:
                     break
-            if different is not None:
-                break
-        if different is None:
-            raise ValueError(f"cannot populate {source} DIFFERENT qualification case from eligible unused identities")
-        left_identity, right_identity, left, right = different
-        pair = [(left_identity, left), (right_identity, right)]
-        rng.shuffle(pair)
-        selected_cases.append({
-            "source": source,
-            "label": "DIFFERENT",
-            "identities": [identity for identity, _ in pair],
-            "images": [row for _, row in pair],
-        })
-        pair = [row for _, row in pair]
-        used_identities.update((left_identity, right_identity))
-        used_images.update(row["image_id"] for row in pair)
-        used_groups.update((row["source"], row["encounter_id"]) for row in pair)
+            if different is None:
+                if not measurability:
+                    raise ValueError(f"cannot populate {source} DIFFERENT qualification case from eligible unused identities")
+                available = [
+                    row for row in source_rows
+                    if row["individual_id"] not in used_identities
+                    and row["image_id"] not in used_images
+                    and (row["source"], row["encounter_id"]) not in used_groups
+                ]
+                gaps.append({
+                    "source": source, "label": "DIFFERENT", "repetition": repetition,
+                    "status": "CAPACITY_GAP",
+                    "available_identity_count": len({row["individual_id"] for row in available}),
+                    "available_image_count": len(available),
+                    "available_acquisition_count": len({(row["source"], row["encounter_id"]) for row in available}),
+                })
+            else:
+                left_identity, right_identity, left, right = different
+                pair = [(left_identity, left), (right_identity, right)]
+                rng.shuffle(pair)
+                selected_cases.append({
+                    "source": source, "label": "DIFFERENT",
+                    "identities": [identity for identity, _ in pair],
+                    "images": [row for _, row in pair],
+                })
+                pair = [row for _, row in pair]
+                used_identities.update((left_identity, right_identity))
+                used_images.update(row["image_id"] for row in pair)
+                used_groups.update((row["source"], row["encounter_id"]) for row in pair)
 
-    if len(selected_cases) != 6 or len(used_images) != 12 or len(used_identities) != 9:
+    if not measurability and (len(selected_cases) != 6 or len(used_images) != 12 or len(used_identities) != 9):
         raise AssertionError("qualification selection violated its fixed six-case design")
     for case in selected_cases:
         case["case_id"] = secrets.token_hex(16)
-    return selected_cases
+    return selected_cases, gaps
 
 
 def _crop_image(image_path: Path, mask_text: str) -> tuple[dict, np.ndarray]:
@@ -422,7 +474,11 @@ def _acquisition_composition(cases: list[dict], inventory: dict) -> list[dict]:
     ]
 
 
-def _packet_for_assessor(assessor_id: str, cases: list[dict]) -> tuple[dict, dict, dict]:
+def _packet_for_assessor(
+    assessor_id: str,
+    cases: list[dict],
+    time_limit_minutes: int = 30,
+) -> tuple[dict, dict, dict]:
     from pferi.data.review_page import render_review_page
 
     randomizer = random.SystemRandom()
@@ -455,7 +511,7 @@ def _packet_for_assessor(assessor_id: str, cases: list[dict]) -> tuple[dict, dic
         "assessor_id": assessor_id,
         "rubric_version": RUBRIC_VERSION,
         "input_condition": INPUT_CONDITION,
-        "time_limit_minutes": 30,
+        "time_limit_minutes": time_limit_minutes,
         "cases": packet_cases,
     }
     html = render_review_page(packet)
@@ -467,11 +523,28 @@ def prepare_qualification(
     output_folder: Path,
     *,
     closed_input_path: Path | None = None,
+    protocol: str = FAMILIARIZATION_PROTOCOL,
 ) -> dict:
-    """Prepare six blinded development qualification cases and two assessor packets."""
+    """Prepare blinded development materials under a named review protocol."""
+    if not isinstance(protocol, str) or protocol not in {FAMILIARIZATION_PROTOCOL, MEASURABILITY_PROTOCOL}:
+        raise ValueError(f"unsupported review protocol {protocol!r}")
     context = _load_context(Path(config_path), closed_input_path)
     target = _check_output_path(Path(output_folder), context)
-    selected = _select_cases(_eligible_rows(context))
+    selection_gaps = []
+    if protocol == MEASURABILITY_PROTOCOL:
+        eligible = [
+            row for row in _eligible_rows(context)
+            if row["image_id"] not in context["recorded_image_ids"]
+        ]
+        selected, selection_gaps = _select_cases(eligible, protocol=protocol)
+        if not selected:
+            raise ValueError("measurability selection produced zero feasible cases; no output was written")
+        seed, method_version, time_limit_minutes, planned_cases = (
+            MEASURABILITY_SEED, MEASURABILITY_METHOD_VERSION, 45, 12,
+        )
+    else:
+        selected, _ = _select_cases(_eligible_rows(context))
+        seed, method_version, time_limit_minutes, planned_cases = SEED, METHOD_VERSION, 30, 6
     for case in selected:
         case["images"] = {role: row for role, row in zip(("a", "b"), case["images"])}
         case["decoded"] = {}
@@ -528,7 +601,7 @@ def prepare_qualification(
 
     packets, rendered, packet_bytes, page_bytes, asset_records = {}, {}, {}, {}, []
     for assessor_id in ("assessor_a", "assessor_b"):
-        packet, image_order, render = _packet_for_assessor(assessor_id, selected)
+        packet, image_order, render = _packet_for_assessor(assessor_id, selected, time_limit_minutes)
         packet_path = f"{assessor_id}/packet.json"
         page_path = f"{assessor_id}/index.html"
         packets[assessor_id] = {
@@ -560,26 +633,63 @@ def prepare_qualification(
         }
         for case in selected
     }
+    inputs = dict(context["inputs"])
+    protocol_bytes = None
+    implementation_files = None
+    if protocol == MEASURABILITY_PROTOCOL:
+        protocol_bytes = (context["repository_root"] / "prd/pferi.md").read_bytes()
+        inputs["protocol"] = {
+            "path": str((target / "private/protocol.txt").resolve()),
+            "sha256": hashlib.sha256(protocol_bytes).hexdigest(),
+        }
+        implementation_files = [
+            {"path": relative, "sha256": sha256_file(context["repository_root"] / relative)}
+            for relative in IMPLEMENTATION_FILES
+        ]
+    planned_by_cell = {
+        source: {label: 2 for label in ("SAME", "DIFFERENT")}
+        for source in sorted(SOURCES)
+    }
+    selected_by_cell = {
+        source: {
+            label: sum(case["source"] == source and case["label"] == label for case in selected)
+            for label in ("SAME", "DIFFERENT")
+        }
+        for source in sorted(SOURCES)
+    }
     receipt = {
         "schema_version": PREPARATION_SCHEMA,
-        "method_version": METHOD_VERSION,
+        "method_version": method_version,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": git_commit,
         "python_version": platform.python_version(),
-        "seed": SEED,
+        "seed": seed,
         "input_condition": INPUT_CONDITION,
         "rubric_version": RUBRIC_VERSION,
         "formal_evaluation": False,
-        "time_limit_minutes": 30,
-        "planned_cases": 6,
-        "status": "DELIVERY_FAILURES" if any(case["technical_failure"] for case in selected) else "PREPARED",
-        "inputs": context["inputs"],
+        "time_limit_minutes": time_limit_minutes,
+        "planned_cases": planned_cases,
+        "inputs": inputs,
         "learning_bundle": {"path": "private/learning.json", "sha256": None},
         "source_bindings": source_bindings,
         "packets": packets,
         "assets": sorted(asset_records, key=lambda item: item["path"]),
         "acquisition_group_composition": _acquisition_composition(selected, context["inventory"]),
     }
+    if protocol == MEASURABILITY_PROTOCOL:
+        receipt.update({
+            "protocol": protocol,
+            "selected_cases": len(selected),
+            "planned_cases_by_cell": planned_by_cell,
+            "selected_cases_by_cell": selected_by_cell,
+            "selection_gaps": selection_gaps,
+            "implementation_files": implementation_files,
+        })
+    receipt["status"] = (
+        "DELIVERY_FAILURES" if any(case["technical_failure"] for case in selected)
+        else "PREPARED_WITH_CAPACITY_GAPS" if selection_gaps
+        else "PREPARED"
+    )
 
     parent = target.parent
     parent.mkdir(parents=True, exist_ok=True)
@@ -588,6 +698,8 @@ def prepare_qualification(
         private_dir = staging / "private"
         private_dir.mkdir(parents=True)
         (private_dir / "exposure.json").write_bytes(context["exposure_snapshot_bytes"])
+        if protocol_bytes is not None:
+            (private_dir / "protocol.txt").write_bytes(protocol_bytes)
         receipt["inputs"]["exposure"] = {
             "path": str((target / "private/exposure.json").resolve()),
             "sha256": sha256_file(private_dir / "exposure.json"),
@@ -630,6 +742,17 @@ def register_qualification_exposure(preparation_folder: Path) -> dict:
     receipt = _read_json(receipt_path)
     if receipt.get("schema_version") != PREPARATION_SCHEMA:
         raise ValueError(f"preparation receipt must use schema {PREPARATION_SCHEMA!r}")
+    if receipt.get("protocol") == MEASURABILITY_PROTOCOL:
+        protocol_binding = receipt.get("inputs", {}).get("protocol")
+        if not isinstance(protocol_binding, dict) or set(protocol_binding) != {"path", "sha256"}:
+            raise ValueError("measurability preparation receipt is missing its protocol snapshot binding")
+        if not isinstance(protocol_binding["path"], str) or not Path(protocol_binding["path"]).is_absolute():
+            raise ValueError("measurability protocol snapshot path must be absolute")
+        protocol_snapshot = Path(protocol_binding["path"]).resolve()
+        if protocol_snapshot != (preparation_root / "private/protocol.txt").resolve():
+            raise ValueError("measurability protocol snapshot path is unsupported")
+        if sha256_file(protocol_snapshot) != protocol_binding["sha256"]:
+            raise ValueError("measurability protocol snapshot changed")
     resource_binding = receipt.get("inputs", {}).get("resources_config")
     if not isinstance(resource_binding, dict) or set(resource_binding) != {"path", "sha256"}:
         raise ValueError("preparation receipt is missing its resources_config binding")

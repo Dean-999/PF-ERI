@@ -1,5 +1,6 @@
 import csv
 import hashlib
+import importlib.util
 import json
 import zipfile
 from collections import Counter
@@ -37,7 +38,15 @@ def _rle(height=5, width=6):
     return json.dumps({"size": [height, width], "counts": counts})
 
 
-def _fixture(tmp_path, *, invalid_source=None, no_same_source=None, duplicate_pixels=False):
+def _fixture(
+    tmp_path,
+    *,
+    invalid_source=None,
+    no_same_source=None,
+    duplicate_pixels=False,
+    measurability=False,
+    limited_source=None,
+):
     tmp_path.mkdir(parents=True, exist_ok=True)
     image_root = tmp_path / "images"
     image_root.mkdir()
@@ -87,6 +96,25 @@ def _fixture(tmp_path, *, invalid_source=None, no_same_source=None, duplicate_pi
         reserve = f"unexposed_{source}"
         add_image(source, reserve, f"{source}_reserve_1", f"{source}_enc_r1", exposed=False)
         add_image(source, reserve, f"{source}_reserve_2", f"{source}_enc_r2", exposed=False)
+
+    if measurability:
+        for source in SOURCES:
+            same_count = 1 if source == limited_source else 4
+            different_count = 4
+            for index in range(1, same_count + 1):
+                identity = f"meas_same_{index}_{source}"
+                add_image(source, identity, f"{identity}_anchor", f"{identity}_anchor", exposed=True)
+                for encounter in (1, 2):
+                    add_image(
+                        source, identity, f"{identity}_fresh_{encounter}",
+                        f"{identity}_fresh_encounter_{encounter}", exposed=False,
+                    )
+            for index in range(1, different_count + 1):
+                identity = f"meas_different_{index}_{source}"
+                add_image(source, identity, f"{identity}_anchor", f"{identity}_anchor", exposed=True)
+                add_image(
+                    source, identity, f"{identity}_fresh", f"{identity}_fresh_encounter", exposed=False,
+                )
 
     if no_same_source is not None:
         for row in rows:
@@ -235,6 +263,154 @@ def test_preparation_is_blinded_bound_and_reproducibly_selected(tmp_path, monkey
     assert receipt == first
 
 
+def test_measurability_protocol_selects_only_fresh_balanced_cases_and_binds_inputs(tmp_path):
+    config, closed, rows, _, _, exposure = _fixture(tmp_path, measurability=True)
+    exposure_before = exposure.read_bytes()
+    first_root, second_root = tmp_path / "measurability", tmp_path / "measurability-repeat"
+    first = prepare_qualification(config, first_root, closed_input_path=closed, protocol="measurability")
+    second = prepare_qualification(config, second_root, closed_input_path=closed, protocol="measurability")
+    bundle = _read_bundle(first_root)
+    inventory = load_review_inventory(config)
+    inventory_by_image = {row["image_id"]: row for row in inventory["images"]}
+    recorded = json.loads(exposure_before)
+    closed_ids = {
+        image_id
+        for snapshot in json.loads(closed.read_text(encoding="utf-8"))["truth_snapshot"]
+        for image_id in snapshot["image_ids"].values()
+    }
+
+    assert first["status"] == "PREPARED"
+    assert first["protocol"] == "measurability"
+    assert first["method_version"] == "pferi.measurability_materials.1"
+    assert first["seed"] == 20261020
+    assert first["time_limit_minutes"] == 45 and first["planned_cases"] == 12
+    assert first["selected_cases"] == 12 and first["selection_gaps"] == []
+    assert first["planned_cases_by_cell"] == first["selected_cases_by_cell"] == {
+        source: {"SAME": 2, "DIFFERENT": 2} for source in SOURCES
+    }
+    assert len(bundle["cases"]) == 12
+    assert _selection_signature(bundle) == _selection_signature(_read_bundle(second_root))
+    assert set(role["individual_id"] for role in bundle["roles"]) <= set(recorded["individual_ids"])
+
+    selected_images, selected_groups, identity_cases = set(), set(), {}
+    observed_cells = Counter()
+    for case in bundle["cases"]:
+        observed_cells[(case["images"]["a"]["source_path"].split("/")[1], case["identity_reference"]["label"])] += 1
+        images = [image["image_id"] for image in case["images"].values()]
+        identities = [inventory_by_image[image]["individual_id"] for image in images]
+        assert case["identity_reference"]["label"] == ("SAME" if identities[0] == identities[1] else "DIFFERENT")
+        for identity in identities:
+            identity_cases.setdefault(identity, set()).add(case["case_id"])
+        for image in images:
+            row = inventory_by_image[image]
+            assert image not in recorded["image_ids"] and image not in closed_ids
+            assert row["file_available"] and row["mask_present"]
+            assert row["encounter_id"] != "UNKNOWN"
+            assert row["individual_id"] in recorded["individual_ids"]
+            selected_images.add(image)
+            selected_groups.add((row["source"], row["encounter_id"]))
+    assert len(selected_images) == len(selected_groups) == 24
+    assert all(len(case_ids) == 1 for case_ids in identity_cases.values())
+    assert all(observed_cells[(source, label)] == 2 for source in SOURCES for label in ("SAME", "DIFFERENT"))
+    assert all(not identity.startswith("unexposed_") for identity in identity_cases)
+
+    protocol_snapshot = first_root / "private/protocol.txt"
+    assert protocol_snapshot.read_bytes() == (Path(__file__).resolve().parents[1] / "prd/pferi.md").read_bytes()
+    assert first["inputs"]["protocol"] == {
+        "path": str(protocol_snapshot.resolve()), "sha256": sha256_file(protocol_snapshot),
+    }
+    assert [item["path"] for item in first["implementation_files"]] == [
+        "src/pferi/data/review_materials.py", "src/pferi/data/review_page.py",
+        "src/pferi/data/core.py", "src/pferi/data/evidence.py", "src/pferi/matcher.py",
+        "src/pferi/mask_qa/qa.py", "scripts/prepare_review.py",
+    ]
+    repository_root = Path(__file__).resolve().parents[1]
+    assert all(item["sha256"] == sha256_file(repository_root / item["path"]) for item in first["implementation_files"])
+    assert (first_root / "private/preparation.json").is_file()
+    assert exposure.read_bytes() == exposure_before
+    for assessor in ("assessor_a", "assessor_b"):
+        packet = json.loads((first_root / assessor / "packet.json").read_text(encoding="utf-8"))
+        page = (first_root / assessor / "index.html").read_text(encoding="utf-8")
+        assert len(packet["cases"]) == 12 and packet["time_limit_minutes"] == 45
+        assert "up to twelve pairs or 45 minutes" in page
+        assert all(value not in page for value in (*SOURCES, "SAME", "DIFFERENT", *identity_cases, *selected_images))
+    with pytest.raises(FileExistsError):
+        prepare_qualification(config, first_root, closed_input_path=closed, protocol="measurability")
+
+
+def test_measurability_protocol_records_capacity_gaps_without_substitution(tmp_path):
+    from pferi.data.review_answers import inspect_review_preparation
+
+    config, closed, _, _, _, _ = _fixture(tmp_path, measurability=True, limited_source="snpa")
+    output = tmp_path / "limited-measurability"
+    receipt = prepare_qualification(config, output, closed_input_path=closed, protocol="measurability")
+    bundle = _read_bundle(output)
+
+    assert receipt["status"] == "PREPARED_WITH_CAPACITY_GAPS"
+    assert inspect_review_preparation(output)["preparation_status"] == "PREPARED_WITH_CAPACITY_GAPS"
+    assert receipt["selected_cases"] == 11
+    assert receipt["selected_cases_by_cell"]["snpa"] == {"SAME": 1, "DIFFERENT": 2}
+    assert [
+        {key: gap[key] for key in ("source", "label", "repetition", "status")}
+        for gap in receipt["selection_gaps"]
+    ] == [{
+        "source": "snpa", "label": "SAME", "repetition": 2, "status": "CAPACITY_GAP",
+    }]
+    assert len(bundle["cases"]) == 11
+    assert all(not role["individual_id"].startswith("unexposed_") for role in bundle["roles"])
+    assert not any(case["images"]["a"]["source_path"].endswith("reserve_1.png") for case in bundle["cases"])
+
+
+def test_measurability_protocol_rejects_invalid_and_zero_case_selection_before_output(tmp_path, monkeypatch):
+    config, closed, rows, *_ = _fixture(tmp_path / "empty", measurability=True)
+    invalid_output = tmp_path / "invalid"
+    with pytest.raises(ValueError, match="unsupported review protocol"):
+        prepare_qualification(config, invalid_output, closed_input_path=closed, protocol=[])
+    assert not invalid_output.exists()
+
+    exposure = tmp_path / "empty/exposure.json"
+    record = json.loads(exposure.read_text(encoding="utf-8"))
+    record["image_ids"] = sorted({
+        Path(row["path"]).stem for row in rows if row["unique_name"] in record["individual_ids"]
+    })
+    record["counts"]["recorded_images"] = len(record["image_ids"])
+    exposure.write_text(json.dumps(record), encoding="utf-8")
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("zero-case selection reached image decoding")
+
+    monkeypatch.setattr("pferi.data.review_materials._crop_image", forbidden)
+    output = tmp_path / "zero"
+    with pytest.raises(ValueError, match="zero feasible cases; no output was written"):
+        prepare_qualification(config, output, closed_input_path=closed, protocol="measurability")
+    assert not output.exists()
+
+
+def test_prepare_cli_uses_named_protocol_default_folders(monkeypatch, capsys):
+    script_path = Path(__file__).resolve().parents[1] / "scripts/prepare_review.py"
+    spec = importlib.util.spec_from_file_location("prepare_review_cli_test", script_path)
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    calls = []
+    monkeypatch.setattr(
+        cli, "prepare_qualification",
+        lambda config, output, *, protocol: calls.append((config, output, protocol)) or {"status": "PREPARED"},
+    )
+    root = script_path.parents[1]
+
+    assert cli.main(["prepare"]) == 0
+    default_result = json.loads(capsys.readouterr().out)
+    assert calls[-1][1] == root / "local_data/learning/qualification"
+    assert calls[-1][2] == "familiarization"
+    assert default_result["folder"] == str(calls[-1][1])
+
+    assert cli.main(["prepare", "--protocol", "measurability"]) == 0
+    measurability_result = json.loads(capsys.readouterr().out)
+    assert calls[-1][1] == root / "local_data/learning/measurability"
+    assert calls[-1][2] == "measurability"
+    assert measurability_result["folder"] == str(calls[-1][1])
+
+
 def test_infeasible_stratum_and_existing_output_fail_without_replacement(tmp_path):
     config, closed, *_ = _fixture(tmp_path / "fixture", no_same_source="snpa")
     output = tmp_path / "infeasible"
@@ -264,6 +440,33 @@ def test_native_crop_failure_is_private_and_does_not_resample(tmp_path):
     assert all(case["case_id"] not in receipt["packets"]["assessor_a"]["image_order"] for case in failed)
     assert len(json.loads((output / "assessor_a/packet.json").read_text())["cases"]) == 4
     assert len(json.loads((output / "assessor_b/packet.json").read_text())["cases"]) == 4
+
+
+def test_measurability_crop_failure_keeps_selection_without_replacement(tmp_path):
+    config, closed, *_ = _fixture(tmp_path, measurability=True, invalid_source="foe_bohemia")
+    output = tmp_path / "measurability-delivery-failure"
+    receipt = prepare_qualification(
+        config, output, closed_input_path=closed, protocol="measurability",
+    )
+    bundle = _read_bundle(output)
+    failed = [case for case in bundle["cases"] if case["technical_failure"]]
+
+    assert receipt["status"] == "DELIVERY_FAILURES"
+    assert receipt["selected_cases"] == 12 and receipt["selection_gaps"] == []
+    assert len(bundle["cases"]) == 12
+    assert len(failed) == 4
+    assert all(case["technical_failure"]["stage"] == "mask_decode" for case in failed)
+    assert all(case["images"]["a"]["source_path"].split("/")[1] == "foe_bohemia" for case in failed)
+    failed_ids = {case["case_id"] for case in failed}
+    assert all(
+        not failed_ids.intersection(packet["image_order"])
+        for packet in receipt["packets"].values()
+    )
+    assert len(receipt["assets"]) == 32
+    for assessor in ("assessor_a", "assessor_b"):
+        packet = json.loads((output / assessor / "packet.json").read_text(encoding="utf-8"))
+        assert len(packet["cases"]) == 8
+        assert failed_ids.isdisjoint({case["case_id"] for case in packet["cases"]})
 
 
 def test_exact_duplicate_selected_pixels_fail_without_replacement(tmp_path):
