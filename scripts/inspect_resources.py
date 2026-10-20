@@ -17,6 +17,7 @@ from pferi.data.inventory import (
     summarize_learning_capacity,
     summarize_supervision_capacity,
 )
+from pferi.data.legacy import load_legacy_resources, summarize_legacy_resources
 
 
 EXPOSURE_SCHEMA = "pferi.recorded_exposure.1"
@@ -54,9 +55,10 @@ def inspect_resources(
     *,
     learning_bundle: Path | None = None,
     supervision: bool = False,
+    legacy_resources: Path | None = None,
 ) -> None:
-    if supervision and learning_bundle is not None:
-        raise ValueError("--supervision cannot be combined with --learning-bundle")
+    if sum((supervision, learning_bundle is not None, legacy_resources is not None)) > 1:
+        raise ValueError("resource inspection output modes are mutually exclusive")
     repository_root = Path(__file__).resolve().parents[1]
     config = load_config(config_path)
     paths = config.get("paths")
@@ -103,7 +105,60 @@ def inspect_resources(
             "exposure individual_ids do not agree with the image-to-identity mapping "
             f"(missing={missing}, extra={extra})"
         )
-
+    if legacy_resources is not None:
+        legacy_root = (
+            legacy_resources if legacy_resources.is_absolute()
+            else repository_root / legacy_resources
+        )
+        legacy = load_legacy_resources(legacy_root, inventory)
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repository_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        audit = {
+            "schema_version": "pferi.legacy_resource_capacity.1",
+            "method_version": legacy["method_version"],
+            "status": "METADATA_ONLY_NOT_QUALIFIED",
+            "generated_at_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
+                "+00:00", "Z"
+            ),
+            "git_commit": commit,
+            "implementation_sha256": {
+                relative: sha256_file(repository_root / relative)
+                for relative in (
+                    "scripts/inspect_resources.py", "src/pferi/data/legacy.py",
+                    "src/pferi/data/inventory.py", "src/pferi/data/core.py",
+                )
+            },
+            "inputs": {
+                "resources_config": {"path": str(config_path.resolve()), "sha256": sha256_file(config_path)},
+                "metadata_csv": {"path": str(metadata_path.resolve()), "sha256": sha256_file(metadata_path)},
+                "recorded_exposure": {"path": str(exposure_path.resolve()), "sha256": sha256_file(exposure_path)},
+                "legacy_csvs": {
+                    name: {
+                        "path": str(legacy_root.resolve() / source["path"]),
+                        "sha256": source["sha256"],
+                        "row_count": source["row_count"],
+                    }
+                    for name, source in legacy["source_files"].items()
+                },
+                "verified_legacy_display_images": {
+                    "count": len(legacy["verified_display_files"]),
+                    "files": legacy["verified_display_files"],
+                },
+            },
+            "capacity": summarize_legacy_resources(
+                legacy,
+                inventory,
+                recorded_image_ids=exposure_image_ids,
+                recorded_identity_ids=exposure_individual_ids,
+            ),
+        }
+        print(json.dumps(audit, indent=2, sort_keys=True))
+        return
     if supervision:
         commit = subprocess.run(
             ["git", "rev-parse", "HEAD"],
@@ -237,9 +292,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="print a metadata-only supervision-capacity JSON audit",
     )
+    output_mode.add_argument(
+        "--legacy-resources",
+        type=Path,
+        help="inspect a copied local_data/learning/legacy root without writing or assigning roles",
+    )
     args = parser.parse_args(argv)
     inspect_resources(
-        args.config, learning_bundle=args.learning_bundle, supervision=args.supervision
+        args.config,
+        learning_bundle=args.learning_bundle,
+        supervision=args.supervision,
+        legacy_resources=args.legacy_resources,
     )
     return 0
 

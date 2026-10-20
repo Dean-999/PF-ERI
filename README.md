@@ -29,7 +29,9 @@ The [minimum experiment admission decision](prd/pferi.md#minimum-experiment-admi
 
 The [source follow-up and reusable-method assessment](prd/pferi.md#source-and-automatic-component-admission) found public mask/pose annotations but no separate viewpoint/region export in the inspected release. Of 5,206 pose-bearing rows, 2,080 are provider pose-TRAIN and 3,126 pose-TEST; these are not PF-ERI roles. Public model/output contracts have been assessed; their availability does not establish evidence-reference validity or require retraining existing backbones. Supplemental author contact is optional for a demonstrated remaining gap, not the default next action. No author message has been sent, no send request is pending, and no new model run is included in the authorized check.
 
-The PRD also fixes the shared crop/features/quality interface and the version-specific pose boundary. Existing M extraction/replay remains canonical; E and learned risk must share admitted upstream information. The official AnimalPose config/checkpoint pairing is documented, but pose runtime and transfer are unverified. Cached model weights and successful saved-score inspection do not establish fresh inference or a qualified evidence model. No additional annotation tool or model pipeline is introduced by this specification.
+The [legacy resource reuse decision](prd/pferi.md#legacy-resource-reuse-decision) distinguishes saved reviewability models from E, records owner-attested independent human collection for 160 structural pairs and binds all 305 reviewed images to 100 provider identity-label groups. Their source records identify an enhanced full-frame image condition, distinct from the current native mask-bbox crops; original structural labels and additional image-level annotations are candidate supervision, not automatically the current E targets. Shared submission metadata remain an export-history limitation. Selected originals are now available under [local_data/learning/legacy/](local_data/learning/legacy/); the supplemental entry in [sources/migration.json](sources/migration.json) records every local file and its source. No learning roles or current E target mapping have been assigned, and no fitted coefficients were imported as model results.
+
+The PRD also fixes the shared crop/features/quality interface and the version-specific pose boundary. Existing M extraction/replay remains canonical; E and learned risk must share admitted upstream information. The official AnimalPose config/checkpoint pairing is documented, but pose runtime and transfer are unverified. Cached model weights and successful saved-score inspection do not establish fresh inference or a qualified evidence model. The bounded legacy-rating probe below has its own enhanced-full-frame condition and does not replace this primary system contract.
 
 ## Local use
 
@@ -53,7 +55,48 @@ To inspect available supervision metadata without creating labels or learning ro
 .venv/bin/python scripts/inspect_resources.py --supervision
 ```
 
-This optional JSON mode reports raw mask-canvas/pose/coat-pattern coverage, source and recorded-identity groups, missing/empty/malformed annotations, and finite coordinates outside their declared canvas. It records input bindings, the Git base revision and actual implementation-file hashes (including uncommitted source changes), writes no files, and cannot be combined with `--learning-bundle`. The default text inspector is unchanged. A saved `local_data/learning/supervision_audit.json` is captured stdout, not a learning bundle; regenerate to a fresh file. A present keypoint, a missing keypoint and an independently qualified evidence label have different meanings. See the [source and automatic-component admission rules](prd/pferi.md#source-and-automatic-component-admission) for permitted reuse and remaining gaps.
+This optional JSON mode reports raw mask-canvas/pose/coat-pattern coverage, source and recorded-identity groups, missing/empty/malformed annotations, and finite coordinates outside their declared canvas. It records input bindings, the Git base revision and actual implementation-file hashes (including uncommitted source changes), writes no files, and cannot be combined with `--learning-bundle` or `--legacy-resources`. The default text inspector is unchanged. A saved `local_data/learning/supervision_audit.json` is captured stdout, not a learning bundle; regenerate to a fresh file. A present keypoint, a missing keypoint and an independently qualified evidence label have different meanings. See the [source and automatic-component admission rules](prd/pferi.md#source-and-automatic-component-admission) for permitted reuse and remaining gaps.
+
+To audit the copied legacy candidate supervision:
+
+```sh
+.venv/bin/python scripts/inspect_resources.py --legacy-resources local_data/learning/legacy
+```
+
+This mutually exclusive JSON mode verifies saved pair-image hashes and explicit provider bindings, preserves both original assessors and cohort vocabularies, and reports overlap, missing display assets and pair-connected identity components. Its `allocation_feasibility` compares fixed two-, three- and five-fold identity/component candidates, including cross-role exclusions, retained label support and known acquisition/hash crossings. Candidate memberships are metadata calculations, not assigned learning roles. It neither qualifies current E targets nor executes a model. The generated [capacity audit](local_data/learning/legacy_capacity.json) is captured stdout from this command, using the active exposure ledger. The [development protocol](prd/pferi.md#read-only-legacy-capacity-and-structure-submodel-development) fixes a bounded three-fold legacy-rating probe with controls and an execution budget; implementation and user-local execution remain separate. Metadata capacity does not establish an independent evaluation reserve.
+
+### Bounded legacy-rating probe
+
+The trainable head, masked assessor losses, checkpoints, saved-prediction evaluator and user-local entry point are implemented. Software validation uses synthetic tensors and a synthetic encoder; no real checkpoint has been trained or accepted. This probe predicts legacy structural ratings on saved enhanced full frames. It produces neither current lateral-coat evidence states nor identity decisions, and it does not implement the primary learned identity-risk comparator.
+
+Check the actual metadata and frozen allocation without loading a model or writing files:
+
+```sh
+.venv/bin/python scripts/legacy_probe.py check
+```
+
+For user-local execution, install the already declared optional runtime and run the fixed configuration once:
+
+```sh
+uv sync --extra test --extra matcher
+.venv/bin/python scripts/legacy_probe.py train --config configs/legacy_probe.yaml --output outputs/m2/legacy_probe
+```
+
+The output directory must not exist. The command verifies the capacity audit and inputs, snapshots `plan.json`, extracts each reviewed image once into `features.npz`, and fits three evidence and three quality heads for 100 epochs, plus three constant controls. Quality scaling uses distinct fitting images only; a feature with zero fitting variance uses unit scale. It saves fold checkpoints, original validation targets and predictions, descriptive results, costs and the evolving execution/failure record in `run.json`. Encoder extraction is capped at two hours and head work at one additional hour; failures remain visible, with partial predictions retained and no automatic retry, replacement or resume. Original annotations and the exposure ledger are read-only. An incomplete run cannot advance. Do not change seeds, allocations or hyperparameters in response to these validation results.
+
+Rebuild the report from saved predictions without model loading; this prints JSON and does not rewrite the run:
+
+```sh
+.venv/bin/python scripts/legacy_probe.py report --run outputs/m2/legacy_probe
+```
+
+For inference, use reviewed-image IDs from `plan.json` with a recorded fold's evidence head:
+
+```sh
+.venv/bin/python scripts/legacy_probe.py predict --run outputs/m2/legacy_probe --fold fold_1 --left '<left-image-id>' --right '<right-image-id>'
+```
+
+Inference reads the bound feature cache and checkpoint and prints the five fraction estimates and three viewpoint probabilities. It supports the cached reviewed images only; a new combination may contain fitting images and is not automatically a held-out prediction. New photographs, native-crop transfer, an ensemble, identity acceptance and a trained-model claim are outside this probe. The 92 retained validation pairs exclude 68 DIFFERENT pairs, and one fold lacks incompatible-viewpoint references. Near duplicates and dependence-aware inferential precision remain unqualified. R1/A and R2-R6 remain incomplete. With test-only dependencies, tensor tests skip explicitly; a runtime with the declared Torch version is needed to exercise them.
 
 To validate an explicitly supplied private bundle, run `.venv/bin/python scripts/inspect_resources.py --learning-bundle /absolute/path/to/learning.json` using the [interchange contract](prd/pferi.md#private-learning-interchange-format). The importer checks provider ID/path bindings, draft roles, case/reference states and annotation structure without writing files. It reports structural checks only: source/crop pixels, blinding, assessor qualification and scientific reference validity remain unverified. Default resource inspection does not create or assign a learning bundle. The private bundle contains identity mappings and must not be delivered to assessors.
 
@@ -136,6 +179,7 @@ Real model loading, inference and training are user-local operations. Optional r
 - `local_data/czechlynx/`: migrated native images and source/derived tables, kept distinct and excluded from Git.
 - `sources/migration.json`: source snapshot provenance and migration verification.
 - `local_data/reference/`: meeting sources, excluded from Git.
+- `local_data/learning/legacy/`: selected legacy images, original annotations and lineage/protocol sources for candidate supervised reuse, excluded from Git.
 - `local_data/history/`: unchanged historical outputs and captured source, excluded from Git and outside the active implementation.
 
 The old repository is retained at `/Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI`. Its Git history, old pipelines and environments were not imported into the active repository. Historical outputs retain original hashes and paths. Some historical implementation states were uncommitted; a saved result passing its artifact checks does not establish exact historical executable replay. Raw images, model caches and research archives are local resources, not source-control payloads. Fresh clones require those separately supplied resources; see `sources/migration.json` for the required resources and captured source state.
