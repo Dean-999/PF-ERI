@@ -2,7 +2,7 @@
 
 - Use English exclusively in project files, including documentation, user-interface text, comments, and other authored text. Chat replies may use Chinese. Preserve source data, identifiers, and frozen research artifacts in their original form.
 - README.md is the canonical project-level description.
-- Maintain one project-wide PRD at prd/pferi.md and one canonical result record under results/.
+- Maintain one project-wide PRD at docs/prd.md and one canonical result record at docs/results.md.
 - Keep goals, definitions, protocols, acceptance criteria, and planned work in the PRD. Update the result record only when a defined stage closes with an acceptance, stop, negative, or inconclusive decision. Consolidate that stage's conclusion, acceptance status, key metrics, failures, limitations, and exact artifact links into one entry; an individual edit, commit, check, or intermediate trial is not a stage result. Keep routine progress in conversation/Git and preserve detailed run evidence in generated artifacts; do not copy it into the PRD or create another progress log. Update the PRD only when findings change the plan, definition, method, or acceptance criteria.
 - Do not create Markdown documents outside README.md, AGENTS.md, the project-wide PRD, and its canonical result record unless the PRD explicitly requires one. A problem, failed check, corrected mistake or changed approach is not a reason for a new document: fix the canonical implementation or document in place, and record the issue, known cause, action and outcome in the existing run log or relevant Git commit history. Keep uncommitted progress in the conversation; do not create separate problem reports, fix reports, parallel plans or one-off log files. Preserve frozen artifacts and correct generated outputs through their generating code.
 - Versioning belongs in Git history, not filenames.
@@ -61,7 +61,7 @@ If yes, do not create another documentation file.
 
 - Keep executable entry points in scripts/ and reusable logic in src/pferi/.
 - Do not put reusable pipeline logic only in a script.
-- Use stable output filenames under outputs/m2/; use Git and run metadata for version history.
+- Use stable output filenames under outputs/m2/; retired-line artifacts live under outputs/archive/. Use Git and run metadata for version history.
 - An audit or report must be generated from the exact output run it summarizes.
 - Keep exploratory work in notebooks/exploratory/ and make no final result depend on notebook execution order.
 
@@ -75,7 +75,7 @@ If yes, do not create another documentation file.
 
 - This is the active PF-ERI repository. The source repository is retained unchanged at /Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI.
 - Keep six fixed deliverables R1-R6 in the project-wide PRD. A trained checkpoint, a functioning system and scientific benefit are separate acceptance states.
-- local_data/history/source is a preserved pre-migration source snapshot, not an active implementation or training reference; do not edit it. Historical outputs are read from the source repository's outputs/ directory; the duplicate local copy was removed after a full checksum match.
+- local_data/reference/pre_migration_source is a preserved pre-migration source snapshot, not an active implementation or training reference; do not edit it. Historical outputs are read from the source repository's outputs/ directory; the duplicate local copy was removed after a full checksum match.
 - Official identity labels are benchmark references; they are not pair-evidence labels. Missing evidence annotations are not UNKNOWN training targets.
 - Real model loading, inference and training are user-local operations. Supply commands; do not execute them as an agent.
 - Do not create placeholder evidence models or claim that resource migration establishes identity accuracy or evidence validity.

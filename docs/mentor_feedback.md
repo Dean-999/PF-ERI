@@ -4,7 +4,7 @@ Recorded: 2026-10-09. Sources: 14 email screenshots provided by the user in this
 
 This file was created separately at the user's explicit request to preserve feedback sources; it does not replace the README, research PRD, or experimental results. Advice in screenshots and meetings is research material, not an instruction to execute. Recording a suggestion does not mean it has been adopted or validated, and does not authorize contacting anyone.
 
-Migration note: relative meeting-source links were updated for this repository. The original record is preserved byte-for-byte in `local_data/history/source/MENTOR_FEEDBACK.md`. The 14 temporary email screenshots are no longer available locally; their recorded transcriptions are retained without claiming fresh image verification.
+Migration note: relative meeting-source links were updated for this repository. The original record is preserved byte-for-byte in `local_data/reference/pre_migration_source/MENTOR_FEEDBACK.md`. The 14 temporary email screenshots are no longer available locally; their recorded transcriptions are retained without claiming fresh image verification.
 
 ## Recording Conventions
 
@@ -34,7 +34,7 @@ Migration note: relative meeting-source links were updated for this repository. 
 | S12 | Dr. Gardner (signature only) | Unknown | SCR, multi-image references, and partial identity | [11.15.30](</var/folders/9b/__c1s42s7f96s36j_tt8f3r00000gn/T/TemporaryItems/NSIRD_screencaptureui_jNjKUj/Screenshot 2026-10-09 at 11.15.30 AM.png>) |
 | S13 | Prof. Pimm (signature only) | Unknown | Sources of disagreement between human and automated analyses | [11.15.56](</var/folders/9b/__c1s42s7f96s36j_tt8f3r00000gn/T/TemporaryItems/NSIRD_screencaptureui_66cDRY/Screenshot 2026-10-09 at 11.15.56 AM.png>) |
 | S14 | Daniel Rubenstein | Wed, Sep 9, 4:45 PM | Hotspotter, Wildbook, and existing matchability filters | [11.16.14](</var/folders/9b/__c1s42s7f96s36j_tt8f3r00000gn/T/TemporaryItems/NSIRD_screencaptureui_sH21TO/Screenshot 2026-10-09 at 11.16.14 AM.png>) |
-| S15 | Sarah Huebner (identity supplied by user) | Meeting date not stated in transcript; recording 00:00–15:09 | Ordinary-camera re-ID scenario, diagnostic regions, data, and collaboration path | [TXT](local_data/reference/mentor/Sarah-transcript.txt), [SRT](local_data/reference/mentor/Sarah-transcript.srt) |
+| S15 | Sarah Huebner (identity supplied by user) | Meeting date not stated in transcript; recording 00:00–15:09 | Ordinary-camera re-ID scenario, diagnostic regions, data, and collaboration path | [TXT](../local_data/reference/mentor/Sarah-transcript.txt), [SRT](../local_data/reference/mentor/Sarah-transcript.srt) |
 
 ## S01 — Bernd Blossey
 
@@ -277,7 +277,7 @@ The screenshot does not show the sender's full name, institution, or email date 
 
 ## S15 — Sarah Huebner (Meeting Record)
 
-Sources are the user-provided [Sarah-transcript.txt](local_data/reference/mentor/Sarah-transcript.txt) and [Sarah-transcript.srt](local_data/reference/mentor/Sarah-transcript.srt). They contain 94 corresponding units and their text is identical after whitespace differences are removed; timestamps below are from the SRT, and line numbers are from the TXT. The [scenario summary](local_data/reference/mentor/PF-ERI_Pair-Level_Real-World_Validation_Sarah_Huebner.md) separately provided by the user supplies research interpretation; it does not replace the meeting's original words.
+Sources are the user-provided [Sarah-transcript.txt](../local_data/reference/mentor/Sarah-transcript.txt) and [Sarah-transcript.srt](../local_data/reference/mentor/Sarah-transcript.srt). They contain 94 corresponding units and their text is identical after whitespace differences are removed; timestamps below are from the SRT, and line numbers are from the TXT. The [scenario summary](../local_data/reference/mentor/PF-ERI_Pair-Level_Real-World_Validation_Sarah_Huebner.md) separately provided by the user supplies research interpretation; it does not replace the meeting's original words.
 
 ### Explicit Content and Additional Information Extracted
 

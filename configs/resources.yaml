@@ -16,7 +16,7 @@ processing:
   learning_bundles: []
 manual_annotation_source:
   id: owner_supplied_task15i_development_screen
-  package_root: local_data/learning/legacy/owner_supplied/task15i_development_screen
+  package_root: local_data/annotations/legacy/owner_supplied/task15i_development_screen
 external_sources:
   eidc_chornobyl:
     root: local_data/external/eidc_chornobyl

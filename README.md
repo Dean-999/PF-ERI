@@ -4,9 +4,9 @@ Active GitHub repository: [Dean-999/PF-ERI](https://github.com/Dean-999/PF-ERI).
 
 ## Question
 
-PF-ERI asks whether explicit pair-level evidence assessment lets a fixed wildlife identity matcher make more reliable identity decisions, at the same false-merge and false-split constraints, than image-quality filtering, matcher-confidence filtering or ordinary learned risk prediction. The first study is limited to Eurasian lynx in [CzechLynx](https://arxiv.org/abs/2506.04931) ordinary camera-trap images, unlinked photographs, provider identity references and fixed MiewID. The [project PRD](prd/pferi.md) owns the definitions, R1-R6 deliverables and protocol; the [result record](results/002_m3_pair_benchmark.md) owns closed-stage decisions.
+PF-ERI asks whether explicit pair-level evidence assessment lets a fixed wildlife identity matcher make more reliable identity decisions, at the same false-merge and false-split constraints, than image-quality filtering, matcher-confidence filtering or ordinary learned risk prediction. The first study is limited to Eurasian lynx in [CzechLynx](https://arxiv.org/abs/2506.04931) ordinary camera-trap images, unlinked photographs, provider identity references and fixed MiewID. The [project PRD](docs/prd.md) owns the definitions, R1-R6 deliverables and protocol; the [result record](docs/results.md) owns closed-stage decisions.
 
-**Current direction (2026-11-11).** The [failure decomposition and pair-level evidence gate](prd/pferi.md#failure-decomposition-and-pair-level-evidence-gate) follows the practitioner gap recorded with Sarah Huebner (Smithsonian): re-identification developed on targeted surveys transfers poorly to ordinary camera traps. It asks what fraction of fixed-matcher errors are evidence failures (opposite or non-lateral sides, limited visibility) rather than model failures (including background shortcuts), and whether a pair-level gate beats matcher confidence and single-image identifiability filtering. Targeted-to-ordinary transfer is approximated within CzechLynx only.
+**Current direction (2026-11-11).** The [failure decomposition and pair-level evidence gate](docs/prd.md#failure-decomposition-and-pair-level-evidence-gate) follows the practitioner gap recorded with Sarah Huebner (Smithsonian): re-identification developed on targeted surveys transfers poorly to ordinary camera traps. It asks what fraction of fixed-matcher errors are evidence failures (opposite or non-lateral sides, limited visibility) rather than model failures (including background shortcuts), and whether a pair-level gate beats matcher confidence and single-image identifiability filtering. Targeted-to-ordinary transfer is approximated within CzechLynx only.
 
 No accepted complete evidence model, M+E+policy system, locked comparison or scientific benefit exists.
 
@@ -19,9 +19,9 @@ No accepted complete evidence model, M+E+policy system, locked comparison or sci
 - `src/pferi/io.py`: atomic JSON writes.
 - `scripts/prepare_review.py`: labelling-session preparation and collection CLI.
 - `configs/resources.yaml`: local resource locations.
-- `sources/`: literature and source ledgers; [MENTOR_FEEDBACK.md](MENTOR_FEEDBACK.md): faculty and researcher feedback.
-- `local_data/` (excluded from Git): `czechlynx/` native images and provider table, `huggingface/` pinned model files, `learning/` human annotation sources and labelling sessions, `external/` downloaded external candidate datasets, `reference/` meeting sources.
-- `outputs/m2/` (excluded from Git): generated artifacts with their run metadata. `risk_preparation/` holds the frozen fixed-M scores and error targets used by the current direction.
+- `docs/`: [PRD](docs/prd.md), [result record](docs/results.md), [faculty and researcher feedback](docs/mentor_feedback.md), and `sources/` literature and migration ledgers.
+- `local_data/` (excluded from Git): `czechlynx/` native images and provider table, `huggingface/` pinned model files, `annotations/` labelling sessions, legacy human annotation sources and `archive/` closed review sessions, `external/` downloaded external candidate datasets, `reference/` meeting sources and the pre-migration source snapshot.
+- `outputs/` (excluded from Git): `m2/risk_preparation/` holds the frozen fixed-M scores and error targets used by the current direction; `archive/` holds the artifacts of retired lines with their run metadata.
 
 ## Commands
 
@@ -30,14 +30,14 @@ Run from the repository root with the existing environment.
 ```sh
 OMP_NUM_THREADS=1 .venv/bin/python -m pytest -q
 .venv/bin/python scripts/prepare_review.py image-attributes-prepare
-.venv/bin/python scripts/prepare_review.py image-attributes-collect local_data/learning/image_attributes --answers <exported JSON files>
+.venv/bin/python scripts/prepare_review.py image-attributes-collect local_data/annotations/image_attributes --answers <exported JSON files>
 ```
 
-The four labelling sessions are prepared under `local_data/learning/image_attributes/sessions/session_{1..4}/index.html`. Real model loading, inference and training are run by the owner locally from supplied commands.
+The four labelling sessions are prepared under `local_data/annotations/image_attributes/sessions/session_{1..4}/index.html`. Real model loading, inference and training are run by the owner locally from supplied commands.
 
 ## Retired development lines
 
-The repository was cleaned on 2026-11-11. Each line below is closed or paused; its code, scripts, tests, configuration and full protocol text are preserved at commit `b9d46dd`, and its generated artifacts remain under `outputs/m2/` with recorded hashes. Details are in the result record.
+The repository was cleaned on 2026-11-11. Each line below is closed or paused; its code, scripts, tests, configuration and full protocol text are preserved at commit `b9d46dd`, and its generated artifacts are under `outputs/archive/` with recorded hashes. Details are in the result record.
 
 | Line | Closing decision | Main artifacts |
 | --- | --- | --- |
@@ -52,6 +52,6 @@ The repository was cleaned on 2026-11-11. Each line below is closed or paused; i
 | Legacy rating probe | NO_ADVANCE_UNDER_FIXED_PROBE | `legacy_probe/` |
 | Partial source-agreement evidence model | NO_ADVANTAGE_UNDER_FIXED_PARTIAL_CONDITION | `evidence_partial/`, `evidence_development/` |
 | Annotation producer, XFeat/AnimalPose components, semantic correspondence | Producer quality FAIL; EXECUTION_COMPLETED_MEASUREMENT_UNVALIDATED; runtime hold | `producer_*`, `component_check/` |
-| Human evidence-reference qualification (witness, measurability, recovery) | INCONCLUSIVE or NOT_READY_WITH_CURRENT_SOURCES | `reference_witness*/`, `local_data/learning/` |
+| Human evidence-reference qualification (witness, measurability, recovery) | INCONCLUSIVE or NOT_READY_WITH_CURRENT_SOURCES | `reference_witness*/`, `local_data/annotations/` |
 
-The old project repository is retained at `/Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI`. Its historical outputs live there under `outputs/`; the duplicate copy formerly in `local_data/history/outputs/` was removed on 2026-11-11 after a full checksum match. `local_data/history/source/` keeps the captured pre-migration source snapshot.
+The old project repository is retained at `/Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI`. Its historical outputs live there under `outputs/`; the duplicate copy formerly in `local_data/history/outputs/` was removed on 2026-11-11 after a full checksum match. `local_data/reference/pre_migration_source/` keeps the captured pre-migration source snapshot.

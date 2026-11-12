@@ -12,7 +12,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     image_prepare = commands.add_parser("image-attributes-prepare", help="prepare blinded image-attribute labelling sessions; refuses to overwrite")
-    image_prepare.add_argument("--output", type=Path, default=root / "local_data/learning/image_attributes")
+    image_prepare.add_argument("--output", type=Path, default=root / "local_data/annotations/image_attributes")
     image_collect = commands.add_parser("image-attributes-collect", help="validate exported image-attribute answers into a fresh labels record")
     image_collect.add_argument("folder", type=Path)
     image_collect.add_argument("--answers", type=Path, nargs="+", required=True)

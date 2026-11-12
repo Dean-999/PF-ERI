@@ -1,6 +1,6 @@
 # PF-ERI Project PRD
 
-This is the single project-wide PRD for PF-ERI. It owns the research goal, R1-R6 deliverables, definitions, the active protocol and acceptance criteria. Closed stages, their decisions and artifact links are recorded in the [canonical result record](../results/002_m3_pair_benchmark.md).
+This is the single project-wide PRD for PF-ERI. It owns the research goal, R1-R6 deliverables, definitions, the active protocol and acceptance criteria. Closed stages, their decisions and artifact links are recorded in the [canonical result record](results.md).
 
 **Status (2026-11-11).** No accepted complete E, M+E+policy system, locked comparison or scientific benefit exists. Active development follows the [failure decomposition and pair-level evidence gate](#failure-decomposition-and-pair-level-evidence-gate). Earlier development lines (correspondence and crossing costs, spatial risk, relation screen, point-transfer adapters, preservation, backbone adaptation, auxiliary and legacy probes, partial E, annotation producer and component checks) are closed or paused and retired from the working tree; their full protocols, this PRD's previous text and their code are preserved at commit `b9d46dd`.
 
