@@ -61,7 +61,7 @@ If yes, do not create another documentation file.
 
 - Keep executable entry points in scripts/ and reusable logic in src/pferi/.
 - Do not put reusable pipeline logic only in a script.
-- Use stable output filenames under outputs/m2/; retired-line artifacts live under outputs/archive/. Use Git and run metadata for version history.
+- Use stable output filenames under outputs/m2/; retired-line reports live in outputs/archive/closed_stage_reports.json. Use Git and run metadata for version history.
 - An audit or report must be generated from the exact output run it summarizes.
 - Keep exploratory work in notebooks/exploratory/ and make no final result depend on notebook execution order.
 

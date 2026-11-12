@@ -20,8 +20,8 @@ No accepted complete evidence model, M+E+policy system, locked comparison or sci
 - `scripts/prepare_review.py`: labelling-session preparation and collection CLI.
 - `configs/resources.yaml`: local resource locations.
 - `docs/`: [PRD](docs/prd.md), [result record](docs/results.md), [faculty and researcher feedback](docs/mentor_feedback.md), and `sources/` literature and migration ledgers.
-- `local_data/` (excluded from Git): `czechlynx/` native images and provider table, `huggingface/` pinned model files, `annotations/` labelling sessions, legacy human annotation sources and `archive/` closed review sessions, `external/` downloaded external candidate datasets, `reference/` meeting sources and the pre-migration source snapshot.
-- `outputs/` (excluded from Git): `m2/risk_preparation/` holds the frozen fixed-M scores and error targets used by the current direction; `archive/` holds the artifacts of retired lines with their run metadata.
+- `local_data/` (excluded from Git): `czechlynx/` native images and provider table, `huggingface/` pinned model files, `annotations/` labelling sessions, legacy human annotation sources and `archived_human_answers.json` (answers, packets and preparations of closed review tasks), `external/` downloaded external candidate datasets, `reference/` meeting sources and the pre-migration source snapshot.
+- `outputs/` (excluded from Git): `m2/risk_preparation/` holds the frozen fixed-M scores and error targets used by the current direction; `archive/` holds `closed_stage_reports.json` (final reports and run receipts of retired lines), `mask_census.json` and `external_sources.json`.
 
 ## Commands
 
@@ -37,9 +37,9 @@ The four labelling sessions are prepared under `local_data/annotations/image_att
 
 ## Retired development lines
 
-The repository was cleaned on 2026-11-11. Each line below is closed or paused; its code, scripts, tests, configuration and full protocol text are preserved at commit `b9d46dd`, and its generated artifacts are under `outputs/archive/` with recorded hashes. Details are in the result record.
+The repository was cleaned on 2026-11-11. Each line below is closed or paused; its code, scripts, tests, configuration and full protocol text are preserved at commit `b9d46dd`, and its final reports and run receipts are kept in `outputs/archive/closed_stage_reports.json` (other artifacts were deleted on 2026-11-12). Details are in the result record.
 
-| Line | Closing decision | Main artifacts |
+| Line | Closing decision | Report keys |
 | --- | --- | --- |
 | Regional crossing costs and exact batch certificates | COMPUTATION_REPAIR_REQUIRED (single-pair and batch runtime) | `correspondence_profile/`, `correspondence_batch_profile/`, `spatial_interface/` |
 | Matched spatial-risk comparison (crossing-cost features) | MIXED_OR_NO_DESCRIPTIVE_LEAD | `spatial_risk/` |
@@ -52,6 +52,6 @@ The repository was cleaned on 2026-11-11. Each line below is closed or paused; i
 | Legacy rating probe | NO_ADVANCE_UNDER_FIXED_PROBE | `legacy_probe/` |
 | Partial source-agreement evidence model | NO_ADVANTAGE_UNDER_FIXED_PARTIAL_CONDITION | `evidence_partial/`, `evidence_development/` |
 | Annotation producer, XFeat/AnimalPose components, semantic correspondence | Producer quality FAIL; EXECUTION_COMPLETED_MEASUREMENT_UNVALIDATED; runtime hold | `producer_*`, `component_check/` |
-| Human evidence-reference qualification (witness, measurability, recovery) | INCONCLUSIVE or NOT_READY_WITH_CURRENT_SOURCES | `reference_witness*/`, `local_data/annotations/` |
+| Human evidence-reference qualification (witness, measurability, recovery) | INCONCLUSIVE or NOT_READY_WITH_CURRENT_SOURCES | `reference_witness*`; answers in `local_data/annotations/archived_human_answers.json` |
 
 The old project repository is retained at `/Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI`. Its historical outputs live there under `outputs/`; the duplicate copy formerly in `local_data/history/outputs/` was removed on 2026-11-11 after a full checksum match. `local_data/reference/pre_migration_source/` keeps the captured pre-migration source snapshot.
