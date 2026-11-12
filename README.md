@@ -54,4 +54,4 @@ The repository was cleaned on 2026-11-11. Each line below is closed or paused; i
 | Annotation producer, XFeat/AnimalPose components, semantic correspondence | Producer quality FAIL; EXECUTION_COMPLETED_MEASUREMENT_UNVALIDATED; runtime hold | `producer_*`, `component_check/` |
 | Human evidence-reference qualification (witness, measurability, recovery) | INCONCLUSIVE or NOT_READY_WITH_CURRENT_SOURCES | `reference_witness*/`, `local_data/learning/` |
 
-The old project repository is retained at `/Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI`. A copy of its historical outputs is kept in `local_data/history/`.
+The old project repository is retained at `/Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI`. Its historical outputs live there under `outputs/`; the duplicate copy formerly in `local_data/history/outputs/` was removed on 2026-11-11 after a full checksum match. `local_data/history/source/` keeps the captured pre-migration source snapshot.

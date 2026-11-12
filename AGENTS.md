@@ -75,7 +75,7 @@ If yes, do not create another documentation file.
 
 - This is the active PF-ERI repository. The source repository is retained unchanged at /Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI.
 - Keep six fixed deliverables R1-R6 in the project-wide PRD. A trained checkpoint, a functioning system and scientific benefit are separate acceptance states.
-- local_data/history is a preserved source archive, not an active implementation or training reference. Do not edit its annotations, protocols, outputs or captured source.
+- local_data/history/source is a preserved pre-migration source snapshot, not an active implementation or training reference; do not edit it. Historical outputs are read from the source repository's outputs/ directory; the duplicate local copy was removed after a full checksum match.
 - Official identity labels are benchmark references; they are not pair-evidence labels. Missing evidence annotations are not UNKNOWN training targets.
 - Real model loading, inference and training are user-local operations. Supply commands; do not execute them as an agent.
 - Do not create placeholder evidence models or claim that resource migration establishes identity accuracy or evidence validity.

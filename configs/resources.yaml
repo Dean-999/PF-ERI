@@ -11,7 +11,7 @@ checkpoint_overlap: UNKNOWN
 processing:
   feature_caches:
     - kind: retrieval
-      path: local_data/history/outputs/m4
+      path: "/Users/dshen/Desktop/scientific project/PF-ERI project/PF-ERI/outputs/m4"
   historical_measurements: local_data/czechlynx/czechlynx_stage1_measurements.csv
   learning_bundles: []
 manual_annotation_source:
