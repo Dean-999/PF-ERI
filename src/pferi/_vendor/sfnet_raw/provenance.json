@@ -1,0 +1,89 @@
+{
+  "schema_version": "pferi.vendor_provenance.1",
+  "component": "DenseMatching SFNet raw-correlation subset",
+  "upstream_repository": "https://github.com/PruneTruong/DenseMatching",
+  "upstream_commit": "b054fe9f7988c70db1e0e7347d0b1bafe135cc27",
+  "upstream_source_path": "models/semantic_matching_models/SFNet.py",
+  "upstream_source_sha256": "b58eae3398f60575eebbd4477787f2084aa1b23319958d361f9209f321e84c10",
+  "upstream_source_git_blob_sha1": "2c6e71a30b3db316f784df8c8afa353ed69b2864",
+  "retained_source_ranges": [
+    "models/semantic_matching_models/SFNet.py:18-129",
+    "models/semantic_matching_models/SFNet.py:251-320"
+  ],
+  "original_sfnet": {
+    "repository": "https://github.com/cvlab-yonsei/SFNet",
+    "commit": "281ac04f3e5796b51955258d1edfd853f126e92f",
+    "license": "GPL-3.0",
+    "license_path": "LICENSE",
+    "license_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "license_git_blob_sha1": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7"
+  },
+  "densematching_license": {
+    "license": "LGPL-2.1",
+    "upstream_path": "LICENSE",
+    "local_path": "DENSEMATCHING_LICENSE",
+    "sha256": "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331",
+    "upstream_git_blob_sha1": "8000a6faacf471c537530805ab29523c7732e11a"
+  },
+  "modification_notice": {
+    "date": "2026-11-04",
+    "file": "model.py",
+    "changes": [
+      "Retained FeatureExtraction, adap_layer_feat3, adap_layer_feat4, matching_layer, and the paired raw-correlation forward path with original consumed state-key layouts.",
+      "Constructed ResNet-101 with weights=None to prevent implicit weight downloads; the complete checkpoint must bind the backbone and adaptation tensors.",
+      "Removed flow decoding, Gaussian kernels, argmax reduction, unmatched-bin support, and training-only loader behavior.",
+      "Factored the paired forward through an eval-reusable per-image feature method without changing feature operations, interpolation order, raw correlations, or checkpoint keys."
+    ]
+  },
+  "checkpoint_metadata_observation": {
+    "status": "Remote header and pickle-opcode metadata plus the staged local file hash are recorded; no checkpoint was unpickled or tensor-loaded and no model was constructed.",
+    "author_download_url": "https://drive.usercontent.google.com/download?id=1zLi1PztBu_QvHrHbObo3evSMTZnqctnw&export=download&confirm=t",
+    "http_head_status": 200,
+    "content_type": "application/octet-stream",
+    "filename": "PWarpCSFNet_SS_spair.pth.tar",
+    "remote_size_bytes_from_HEAD": 682502432,
+    "staged_local_artifact": {
+      "path": "local_data/engineering/semantic_correspondence/PWarpCSFNet_SS_spair.pth.tar",
+      "size_bytes": 682502432,
+      "sha256": "b7632ac0a81476e3db767fc5df6542e007cd74a9f8675fafe8e290984aebbed5"
+    },
+    "http_range_status": 206,
+    "range_read": "bytes0-262143/682502432",
+    "inspected_range_prefix_bytes": 262144,
+    "first_zip_member": "archive/data.pkl",
+    "pickle_data_pkl_bytes": 103244,
+    "pickle_data_pkl_sha256": "9b5bad1cefc049811b0b47795720e34bcd4c743906ab2ba0d1aed7747cf8b503",
+    "outer_state_dict_present": true,
+    "observed_outer_fields": [
+      "epoch",
+      "actor_type",
+      "net_type",
+      "state_dict"
+    ],
+    "net_type": "SFNet",
+    "tensor_key_counts": {
+      "total": 652,
+      "feature_extraction": 624,
+      "adaptation_layers": 28,
+      "num_batches_tracked": 108
+    },
+    "legacy_log_globals": [
+      "admin.stats.AverageMeter",
+      "admin.stats.StatValue"
+    ],
+    "loader_policy": "Only these two exact globals are aliased to an inert data-only record class inside a scoped weights_only safe_globals context. Unknown globals remain rejected; extracted training logs are discarded.",
+    "weight_terms": "UNKNOWN: the selected checkpoint grant was not established in inspected author model-zoo/README sources. The remote pickle-metadata digest alone is not a full checkpoint checksum. The separately recorded staged-local SHA256 is an observed whole-file digest, not publisher-supplied authenticity, tensor validation, a license grant or a runtime check.",
+    "source_ledger": "sources/pferi_strategy_research.json"
+  },
+  "rights_limit": "The SFNet-derived code retains GPL-3.0 terms and notices alongside the parent DenseMatching LGPL-2.1 declaration. This record does not determine compatibility with a broader PF-ERI distribution. No weights are included in this vendored source package; the separate local raw checkpoint is staged for inspection only, with runtime admission held while selected-weight terms remain unresolved.",
+  "public_adapter": {
+    "path": "src/pferi/semantic_correspondence.py",
+    "source_range": "models/semantic_matching_models/SFNet.py:344-381",
+    "modification_date": "2026-11-04",
+    "changes": [
+      "Retained the selected no-padding 320x320 area resize and ImageNet RGB normalization.",
+      "Added explicit local full-state validation, scoped inert legacy-log records and output binding; no implicit backbone downloads.",
+      "Added eval-only per-image feature and pair-correlation records with native sizes, network/grid metadata, normal detached CPU float32 feature tensors and full directional raw outputs."
+    ]
+  }
+}

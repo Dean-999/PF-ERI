@@ -7,6 +7,7 @@ import math
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime
+from itertools import combinations
 
 import pandas as pd
 
@@ -61,6 +62,531 @@ def summarize_learning_capacity(inventory: Mapping) -> dict:
         "unknown_encounter_image_count": unknown_encounter_image_count,
         "identity_encounter_capacity_by_exposure": identities_by_exposure,
     }
+
+
+def _two_role_state_feasibility(state_groups: Mapping) -> dict:
+    """Check whether every state-support group set can span two colors."""
+    constraints = []
+    for state, groups in sorted(state_groups.items()):
+        support = set(groups)
+        constraints.append((state, support))
+    blocking = [
+        {"state": state, "dependency_group_count": len(support)}
+        for state, support in constraints if len(support) < 2
+    ]
+    if blocking:
+        return {
+            "feasible": False,
+            "blocking_states": blocking,
+            "reason": "INSUFFICIENT_STATE_GROUP_SUPPORT",
+            "search_nodes": 0,
+        }
+
+    variable_edges = {}
+    for state, support in constraints:
+        for group_id in support:
+            variable_edges.setdefault(group_id, set()).add(state)
+
+    search_nodes = 0
+
+    def propagate(assignments):
+        changed = True
+        while changed:
+            changed = False
+            for _, support in constraints:
+                colors = {assignments[group] for group in support if group in assignments}
+                remaining = sorted(group for group in support if group not in assignments)
+                if len(colors) == 2:
+                    continue
+                if not remaining:
+                    return False
+                if colors and len(remaining) == 1:
+                    group = remaining[0]
+                    required = 1 - next(iter(colors))
+                    if group in assignments and assignments[group] != required:
+                        return False
+                    if group not in assignments:
+                        assignments[group] = required
+                        changed = True
+        return True
+
+    def search(assignments):
+        nonlocal search_nodes
+        search_nodes += 1
+        assignments = assignments.copy()
+        if not propagate(assignments):
+            return False
+
+        unresolved = []
+        for state, support in constraints:
+            colors = {assignments[group] for group in support if group in assignments}
+            if len(colors) < 2:
+                unresolved.append((state, support))
+        if not unresolved:
+            return True
+
+        candidates = set().union(*(support for _, support in unresolved)) - assignments.keys()
+        group_id = min(candidates, key=lambda item: (-len(variable_edges[item]), item))
+        return any(search({**assignments, group_id: color}) for color in (0, 1))
+
+    feasible = search({})
+    return {
+        "feasible": feasible,
+        "blocking_states": [],
+        "reason": "FEASIBLE" if feasible else "JOINT_NON_TWO_COLORABLE",
+        "search_nodes": search_nodes,
+    }
+
+
+def summarize_evidence_group_capacity(observations, provider_rows) -> dict:
+    """Measure known-metadata dependency groups and finite two-color state support."""
+    from pferi.data.evidence import COMPONENT_FIELDS, COMPONENT_STATES
+
+    observations, provider_rows = list(observations), list(provider_rows)
+    required_provider_fields = {"path", "unique_name", "source", "encounter"}
+    provider_by_id, provider_by_path = {}, {}
+    provider_unknown_encounter_ids = set()
+    identity_groups, encounter_groups = {}, {}
+
+    for index, row in enumerate(provider_rows, 2):
+        if not isinstance(row, Mapping):
+            raise ValueError(f"provider row {index} must be a mapping")
+        missing = required_provider_fields - set(row)
+        if missing:
+            raise ValueError(f"provider row {index} is missing fields: {sorted(missing)}")
+        identity, source, raw_path, encounter = (
+            row["unique_name"], row["source"], row["path"], row["encounter"]
+        )
+        if not isinstance(identity, str) or _is_unknown(identity):
+            raise ValueError(f"provider row {index} has an unknown identity")
+        if not isinstance(source, str) or _is_unknown(source):
+            raise ValueError(f"provider row {index} has an unknown source")
+        if not isinstance(raw_path, str):
+            raise ValueError(f"provider row {index} has an invalid path")
+        path = source_path(raw_path)
+        identifier = image_id(path)
+        if path in provider_by_path or identifier in provider_by_id:
+            raise ValueError("provider rows contain duplicate source paths or ambiguous image IDs")
+        if not isinstance(encounter, str):
+            raise ValueError(f"provider row {index} has an invalid encounter ID")
+        provider = {
+            "image_id": identifier, "source_path": path, "individual_id": identity,
+            "source": source, "encounter_id": encounter,
+        }
+        provider_by_id[identifier] = provider
+        provider_by_path[path] = identifier
+        identity_groups.setdefault(identity, []).append(identifier)
+        if _is_unknown(encounter):
+            provider_unknown_encounter_ids.add(identifier)
+        else:
+            encounter_groups.setdefault((source, encounter), []).append(identifier)
+
+    parent = {identifier: identifier for identifier in provider_by_id}
+
+    def find(identifier):
+        while parent[identifier] != identifier:
+            parent[identifier] = parent[parent[identifier]]
+            identifier = parent[identifier]
+        return identifier
+
+    def union(left, right):
+        left_root, right_root = find(left), find(right)
+        if left_root != right_root:
+            parent[max(left_root, right_root)] = min(left_root, right_root)
+
+    for members in identity_groups.values():
+        for identifier in members[1:]:
+            union(members[0], identifier)
+    for members in encounter_groups.values():
+        for identifier in members[1:]:
+            union(members[0], identifier)
+
+    observation_keys, pair_by_case = set(), {}
+    hashes_by_image = {}
+    endpoint_unknown_image_ids, endpoint_unknown_case_keys = set(), set()
+    for index, observation in enumerate(observations, 1):
+        if not isinstance(observation, Mapping):
+            raise ValueError(f"observation {index} must be a mapping")
+        for field in ("cohort", "case_id", "assessor_id", "images", "components"):
+            if field not in observation:
+                raise ValueError(f"observation {index} is missing field {field!r}")
+        cohort, case_id, assessor_id = (
+            observation["cohort"], observation["case_id"], observation["assessor_id"]
+        )
+        for field, value in (("cohort", cohort), ("case_id", case_id), ("assessor_id", assessor_id)):
+            if not isinstance(value, str) or _is_unknown(value):
+                raise ValueError(f"observation {index}.{field} must be a known ID")
+        observation_key = (cohort, case_id, assessor_id)
+        if observation_key in observation_keys:
+            raise ValueError(f"observation {index} has a duplicate cohort/case/assessor key")
+        observation_keys.add(observation_key)
+        case_key = (cohort, case_id)
+
+        images = observation["images"]
+        if not isinstance(images, Mapping) or set(images) != {"a", "b"}:
+            raise ValueError(f"observation {index}.images must contain exactly sides a and b")
+        endpoints = []
+        for side in ("a", "b"):
+            where = f"observation {index}.images.{side}"
+            image = images[side]
+            required_image_fields = {
+                "image_id", "source_path", "individual_id", "source", "encounter_id",
+                "source_image_sha256",
+            }
+            if not isinstance(image, Mapping):
+                raise ValueError(f"{where} must be a mapping")
+            missing = required_image_fields - set(image)
+            if missing:
+                raise ValueError(f"{where} is missing fields: {sorted(missing)}")
+            identifier, raw_path = image["image_id"], image["source_path"]
+            if not isinstance(raw_path, str):
+                raise ValueError(f"{where}.source_path must be text")
+            path = source_path(raw_path)
+            if not isinstance(identifier, str) or identifier != image_id(path):
+                raise ValueError(f"{where}.image_id does not match its source path")
+            provider_id = provider_by_path.get(path)
+            if provider_id != identifier or identifier not in provider_by_id:
+                raise ValueError(f"{where} is absent from the provider metadata")
+            provider = provider_by_id[identifier]
+            identity, source = image["individual_id"], image["source"]
+            if not isinstance(identity, str) or _is_unknown(identity):
+                raise ValueError(f"{where}.individual_id must be a known ID")
+            if not isinstance(source, str) or _is_unknown(source):
+                raise ValueError(f"{where}.source is invalid")
+            if (image["source_path"] != provider["source_path"]
+                    or identity != provider["individual_id"]
+                    or source != provider["source"]):
+                raise ValueError(f"{where} metadata does not match the provider row")
+            observation_encounter = image["encounter_id"]
+            provider_encounter = provider["encounter_id"]
+            if not isinstance(observation_encounter, str):
+                raise ValueError(f"{where}.encounter_id must be text")
+            if observation_encounter != provider_encounter:
+                raise ValueError(f"{where}.encounter_id does not match the provider row")
+            digest = image["source_image_sha256"]
+            if digest is not None and not isinstance(digest, str):
+                raise ValueError(f"{where}.source_image_sha256 must be text or null")
+            if not _is_unknown(digest):
+                if (not isinstance(digest, str) or len(digest) != 64
+                        or any(char not in "0123456789abcdef" for char in digest)):
+                    raise ValueError(f"{where}.source_image_sha256 must be a lowercase SHA-256 digest or null")
+                prior = hashes_by_image.setdefault(identifier, digest)
+                if prior != digest:
+                    raise ValueError(f"{where}.source_image_sha256 conflicts with another observation")
+            endpoints.append(identifier)
+            if identifier in provider_unknown_encounter_ids:
+                endpoint_unknown_image_ids.add(identifier)
+
+        if endpoints[0] == endpoints[1]:
+            raise ValueError(f"observation {index} must bind two distinct images")
+        prior_pair = pair_by_case.setdefault(case_key, tuple(endpoints))
+        if prior_pair != tuple(endpoints):
+            raise ValueError(f"observation {index} pair endpoints differ across assessors")
+        union(*endpoints)
+        if any(endpoint in provider_unknown_encounter_ids for endpoint in endpoints):
+            endpoint_unknown_case_keys.add(case_key)
+
+        components = observation["components"]
+        if not isinstance(components, Mapping) or set(components) != set(COMPONENT_FIELDS):
+            raise ValueError(f"observation {index}.components must contain the six component fields")
+        for field in COMPONENT_FIELDS:
+            component = components[field]
+            if not isinstance(component, Mapping):
+                raise ValueError(f"observation {index}.components.{field} must be a mapping")
+            missing = {"state", "source_applicable", "observation_status"} - set(component)
+            if missing:
+                raise ValueError(
+                    f"observation {index}.components.{field} is missing fields: {sorted(missing)}"
+                )
+            state, applicable, status = (
+                component["state"], component["source_applicable"],
+                component["observation_status"],
+            )
+            if state is not None and (not isinstance(state, str) or state not in COMPONENT_STATES):
+                raise ValueError(f"observation {index}.components.{field}.state is invalid")
+            if type(applicable) is not bool:
+                raise ValueError(f"observation {index}.components.{field}.source_applicable must be boolean")
+            if not isinstance(status, str) or status not in {
+                "OBSERVED", "MISSING", "UNRESOLVED", "INCOMPLETE", "TECHNICAL_FAILURE",
+            }:
+                raise ValueError(f"observation {index}.components.{field}.observation_status is invalid")
+            if applicable and (status != "OBSERVED" or state not in COMPONENT_STATES):
+                raise ValueError(f"observation {index}.components.{field} has an invalid applicable mask")
+            if status == "OBSERVED" and state not in COMPONENT_STATES:
+                raise ValueError(f"observation {index}.components.{field} has no observed state")
+            if status != "OBSERVED" and state is not None:
+                raise ValueError(f"observation {index}.components.{field} has a state without an observation")
+
+    hashes_to_images = {}
+    for identifier, digest in hashes_by_image.items():
+        hashes_to_images.setdefault(digest, []).append(identifier)
+    for members in hashes_to_images.values():
+        for identifier in members[1:]:
+            union(members[0], identifier)
+
+    metadata_components = {}
+    for identifier, provider in provider_by_id.items():
+        component = metadata_components.setdefault(find(identifier), {"image_ids": set(), "identity_ids": set()})
+        component["image_ids"].add(identifier)
+        component["identity_ids"].add(provider["individual_id"])
+
+    cases_by_component = {}
+    for case_key, endpoints in pair_by_case.items():
+        root = find(endpoints[0])
+        cases_by_component.setdefault(root, set()).add(case_key)
+
+    groups, group_id_by_case = [], {}
+    for root, case_keys in cases_by_component.items():
+        component = metadata_components[root]
+        casekeys = [
+            {"cohort": cohort, "case_id": case_id}
+            for cohort, case_id in sorted(case_keys)
+        ]
+        image_ids = sorted(component["image_ids"])
+        identity_ids = sorted(component["identity_ids"])
+        groups.append({"casekeys": casekeys, "image_ids": image_ids, "identity_ids": identity_ids})
+    groups.sort(key=lambda group: (
+        tuple((case["cohort"], case["case_id"]) for case in group["casekeys"]),
+        tuple(group["image_ids"]), tuple(group["identity_ids"]),
+    ))
+    for index, group in enumerate(groups, 1):
+        group_id = f"eg_{index:04d}"
+        group["group_id"] = group_id
+        for case in group["casekeys"]:
+            group_id_by_case[(case["cohort"], case["case_id"])] = group_id
+
+    sampled_unknown_image_ids, sampled_unknown_case_keys = set(), set()
+    for case_key, endpoints in pair_by_case.items():
+        closure_unknown = provider_unknown_encounter_ids & metadata_components[find(endpoints[0])]["image_ids"]
+        sampled_unknown_image_ids.update(closure_unknown)
+        if closure_unknown:
+            sampled_unknown_case_keys.add(case_key)
+
+    head_positions = {
+        "visibility": ("visibility_a", "visibility_b"),
+        "detail": ("detail_a", "detail_b"),
+        "same_side": ("same_side",),
+        "common_extent": ("common_extent",),
+    }
+    positions_by_head = {position: head for head, positions in head_positions.items() for position in positions}
+    slot_support_groups = {
+        field: {state: set() for state in COMPONENT_STATES} for field in COMPONENT_FIELDS
+    }
+    head_support_positions = {
+        head: {state: 0 for state in COMPONENT_STATES} for head in head_positions
+    }
+    head_support_groups = {
+        head: {state: set() for state in COMPONENT_STATES} for head in head_positions
+    }
+    slot_support_positions = {
+        field: {state: 0 for state in COMPONENT_STATES} for field in COMPONENT_FIELDS
+    }
+    for observation in observations:
+        group_id = group_id_by_case[(observation["cohort"], observation["case_id"])]
+        for field in COMPONENT_FIELDS:
+            component = observation["components"][field]
+            if component["source_applicable"]:
+                state = component["state"]
+                slot_support_positions[field][state] += 1
+                slot_support_groups[field][state].add(group_id)
+                head = positions_by_head[field]
+                head_support_positions[head][state] += 1
+                head_support_groups[head][state].add(group_id)
+
+    def support_table(position_counts, group_sets):
+        return {
+            name: {
+                state: {
+                    "observed_position_count": position_counts[name][state],
+                    "dependency_group_count": len(group_sets[name][state]),
+                    "group_ids": sorted(group_sets[name][state]),
+                }
+                for state in COMPONENT_STATES
+            }
+            for name in position_counts
+        }
+
+    slot_support = support_table(slot_support_positions, slot_support_groups)
+    head_support = {
+        head: {
+            "positions": list(positions),
+            "states": {
+                state: {
+                    "observed_position_count": head_support_positions[head][state],
+                    "dependency_group_count": len(head_support_groups[head][state]),
+                    "group_ids": sorted(head_support_groups[head][state]),
+                }
+                for state in COMPONENT_STATES
+            },
+        }
+        for head, positions in head_positions.items()
+    }
+
+    def feasibility(state_groups, sampled_unknown):
+        result = _two_role_state_feasibility(state_groups)
+        if result["feasible"]:
+            status = "INCONCLUSIVE_UNKNOWN_DEPENDENCIES" if sampled_unknown else "FEASIBLE_KNOWN_METADATA"
+        elif result["reason"] == "INSUFFICIENT_STATE_GROUP_SUPPORT":
+            status = "INSUFFICIENT_STATE_GROUP_SUPPORT"
+        else:
+            status = "JOINT_NON_TWO_COLORABLE"
+        return {**result, "status": status}
+
+    sampled_unknown = bool(sampled_unknown_image_ids)
+    slot_feasibility = {
+        field: feasibility(slot_support_groups[field], sampled_unknown)
+        for field in COMPONENT_FIELDS
+    }
+    head_feasibility = {
+        head: feasibility(head_support_groups[head], sampled_unknown)
+        for head in head_positions
+    }
+    head_subset_feasibility = {}
+    eligible_heads = ("visibility", "detail", "same_side")
+    for size in range(1, len(eligible_heads) + 1):
+        for subset in combinations(eligible_heads, size):
+            name = "+".join(subset)
+            if len(subset) == 1:
+                head_subset_feasibility[name] = head_feasibility[subset[0]]
+            else:
+                state_groups = {
+                    f"{head}:{state}": groups
+                    for head in subset for state, groups in head_support_groups[head].items()
+                }
+                head_subset_feasibility[name] = feasibility(state_groups, sampled_unknown)
+
+    full_state_groups = {
+        f"{field}:{state}": groups
+        for field in COMPONENT_FIELDS for state, groups in slot_support_groups[field].items()
+    }
+    full_feasibility = feasibility(full_state_groups, sampled_unknown)
+    unknown_ledger = {
+        "known_only_constraint": "Merge only known (source, encounter_id) values; never merge unknown encounters.",
+        "provider_unknown_encounter_image_count": len(provider_unknown_encounter_ids),
+        "sampled_dependency_closure_unknown_encounter_image_count": len(sampled_unknown_image_ids),
+        "sampled_endpoint_unknown_encounter_image_count": len(endpoint_unknown_image_ids),
+        "sampled_dependency_closure_unknown_case_count": len(sampled_unknown_case_keys),
+        "sampled_endpoint_unknown_case_count": len(endpoint_unknown_case_keys),
+    }
+    full_condition_status = full_feasibility["status"]
+    return {
+        "schema_version": "pferi.evidence_group_capacity.1",
+        "protocol": "pferi.evidence_group_capacity.1",
+        "decision": {
+            "full_condition_status": full_condition_status,
+            "known_feasible": full_feasibility["feasible"],
+            "roles_assigned": False,
+            "training_run_admitted": False,
+            "interpretation": (
+                "Known-metadata grouping is a necessary support check, not an assignment or training admission."
+                if full_condition_status != "INCONCLUSIVE_UNKNOWN_DEPENDENCIES" else
+                "Known dependencies pass, but sampled unknown encounters leave independence inconclusive."
+            ),
+        },
+        "capacity": {
+            "method_version": "pferi.evidence_group_capacity.1",
+            "groups": groups,
+            "slot_support": slot_support,
+            "head_support": head_support,
+            "slot_feasibility": slot_feasibility,
+            "head_feasibility": head_feasibility,
+            "head_subset_feasibility": head_subset_feasibility,
+            "full_six_slot_three_state_feasibility": full_feasibility,
+            "unknown_ledger": unknown_ledger,
+            "interpretation": (
+                "Observed positions include pooled assessor observations; they are not independent new cases. "
+                "Two dependency groups per required state are necessary but not sufficient for joint two-color feasibility."
+            ),
+        },
+    }
+
+
+def select_partial_evidence_groups(capacity: Mapping) -> dict:
+    """Allocate every known group to FIT/CHECK under the approved partial-head rule."""
+    from pferi.data.evidence import COMPONENT_STATES
+
+    if not isinstance(capacity, Mapping):
+        raise ValueError("capacity must be a mapping")
+    groups = capacity.get("groups")
+    if not isinstance(groups, list):
+        raise ValueError("capacity.groups must be a list")
+
+    group_ids = []
+    for index, group in enumerate(groups, 1):
+        if not isinstance(group, Mapping):
+            raise ValueError(f"capacity.groups[{index - 1}] must be a mapping")
+        group_id = group.get("group_id")
+        if not isinstance(group_id, str) or not group_id.strip():
+            raise ValueError(f"capacity.groups[{index - 1}].group_id must be a known ID")
+        if group_id in group_ids:
+            raise ValueError(f"capacity.groups contains duplicate group ID {group_id!r}")
+        group_ids.append(group_id)
+    if len(group_ids) < 2:
+        raise ValueError("partial evidence allocation requires at least two dependency groups")
+
+    required_heads = ("visibility", "detail", "same_side")
+    actual_group_ids = set(group_ids)
+    head_support = capacity.get("head_support")
+    if not isinstance(head_support, Mapping):
+        raise ValueError("capacity.head_support must be a mapping")
+    state_group_ids = {}
+    for head in required_heads:
+        head_data = head_support.get(head)
+        if not isinstance(head_data, Mapping) or not isinstance(head_data.get("states"), Mapping):
+            raise ValueError(f"capacity.head_support[{head!r}].states must be a mapping")
+        for state in COMPONENT_STATES:
+            state_data = head_data["states"].get(state)
+            if not isinstance(state_data, Mapping) or not isinstance(state_data.get("group_ids"), list):
+                raise ValueError(f"capacity.head_support[{head!r}].states[{state!r}].group_ids must be a list")
+            support_ids = state_data["group_ids"]
+            if any(not isinstance(group_id, str) for group_id in support_ids):
+                raise ValueError(f"capacity.head_support[{head!r}].states[{state!r}] has an invalid group ID")
+            if len(support_ids) != len(set(support_ids)):
+                raise ValueError(f"capacity.head_support[{head!r}].states[{state!r}] has duplicate group IDs")
+            unknown_ids = set(support_ids) - actual_group_ids
+            if unknown_ids:
+                raise ValueError(
+                    f"capacity.head_support[{head!r}].states[{state!r}] references unknown groups: "
+                    f"{sorted(unknown_ids)}"
+                )
+            state_group_ids[(head, state)] = set(support_ids)
+
+    check_size = len(group_ids) // 2
+    ordered_group_ids = sorted(group_ids)
+    for check_groups in combinations(ordered_group_ids, check_size):
+        check_set = set(check_groups)
+        fit_groups = [group_id for group_id in ordered_group_ids if group_id not in check_set]
+        fit_set = set(fit_groups)
+        if all(
+            support & check_set and support & fit_set
+            for support in state_group_ids.values()
+        ):
+            return {
+                "rule": {
+                    "check_group_count": "floor(G/2)",
+                    "selection": "lexicographically_first_CHECK_combination_supporting_every_required_head_state_in_both_roles",
+                    "fit_group_selection": "complement_of_CHECK",
+                },
+                "fit_group_ids": fit_groups,
+                "check_group_ids": list(check_groups),
+                "required_head_states": {
+                    head: list(COMPONENT_STATES) for head in required_heads
+                },
+                "supporting_group_counts": {
+                    role: {
+                        head: {
+                            state: len(state_group_ids[(head, state)] & role_groups)
+                            for state in COMPONENT_STATES
+                        }
+                        for head in required_heads
+                    }
+                    for role, role_groups in (("FIT", fit_set), ("CHECK", check_set))
+                },
+            }
+
+    raise ValueError(
+        "no floor(G/2) CHECK allocation supports every required head/state in both FIT and CHECK"
+    )
 
 
 def summarize_supervision_capacity(provider_rows, *, recorded_identity_ids) -> dict:

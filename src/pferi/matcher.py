@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import math
 from copy import deepcopy
 from pathlib import Path
 
 
 MIEWID_MODEL_ID = "conservationxlabs/miewid-msv3"
 MIEWID_MODEL_REVISION = "4f1d7f2b521149e5fe34bb85f377248ce9971a7d"
+DINOV2_MODEL_ID = "facebook/dinov2-small"
+DINOV2_MODEL_REVISION = "ed25f3a31f01632728cabb09d1542f84ab7b0056"
+DINOV2_CORRESPONDENCE_METHOD_VERSION = "pferi.dinov2_correspondence_input.1"
 COMMON_MATCHER_COMPONENT_VERSION = "m3.common_matcher.component.1"
 COMMON_CROP_QUALITY_VERSION = "m3.quality.common_native_laplacian.1"
 _COMMON_MATCHER_FEATURE_DIMENSION = 2152
@@ -15,6 +19,102 @@ _COMMON_MATCHER_ASSETS = {
     "a": {"image": "image_a.png", "mask": "mask_a.png", "crop": "crop_a.png"},
     "b": {"image": "image_b.png", "mask": "mask_b.png", "crop": "crop_b.png"},
 }
+
+
+def dinov2_correspondence_input(crop):
+    """Prepare one delivered native RGB crop and bind its native patch cells."""
+    import numpy as np
+    import torch
+    from PIL import Image
+
+    if not isinstance(crop, Image.Image) or crop.mode != "RGB" or not crop.width or not crop.height:
+        raise ValueError("DINOv2 correspondence input expects a nonempty PIL RGB image")
+
+    processor_size = 448
+    grid_size = 32
+    native_width, native_height = crop.size
+    resized = crop.resize(
+        (processor_size, processor_size), resample=Image.Resampling.BILINEAR,
+    )
+    pixels = np.asarray(resized, dtype=np.float32) / np.float32(255.0)
+    pixels = (pixels - np.asarray([0.485, 0.456, 0.406], dtype=np.float32)) / np.asarray(
+        [0.229, 0.224, 0.225], dtype=np.float32,
+    )
+    chw = np.transpose(pixels, (2, 0, 1)).copy()
+    bounds = np.asarray([
+        [column * native_width / grid_size, row * native_height / grid_size,
+         (column + 1) * native_width / grid_size, (row + 1) * native_height / grid_size]
+        for row in range(grid_size) for column in range(grid_size)
+    ], dtype=np.float64)
+    return {
+        "pixel_values": torch.from_numpy(chw),
+        "native_size": [native_width, native_height],
+        "processor_size": [processor_size, processor_size],
+        "interpolation_method": "PIL.Image.Resampling.BILINEAR",
+        "token_grid_shape": [grid_size, grid_size],
+        "token_bounds_xyxy_exclusive": bounds,
+        "scale_xy": [processor_size / native_width, processor_size / native_height],
+        "orientation": "AS_DELIVERED_RGB",
+        "method_version": DINOV2_CORRESPONDENCE_METHOD_VERSION,
+    }
+
+
+def load_dinov2_correspondence_backbone(cache_dir):
+    """Load the pinned DINOv2 backbone from local Hugging Face cache files."""
+    import torch
+    from transformers import AutoModel
+
+    backbone = AutoModel.from_pretrained(
+        DINOV2_MODEL_ID, revision=DINOV2_MODEL_REVISION, cache_dir=str(cache_dir),
+        local_files_only=True, use_safetensors=True,
+    )
+    backbone = backbone.to(device="cpu", dtype=torch.float32).eval()
+    for parameter in backbone.parameters():
+        parameter.requires_grad_(False)
+    return backbone
+
+
+def extract_dinov2_patch_features(backbone, crops):
+    """Extract the 1024 spatial DINOv2 patch tokens for delivered native crops."""
+    import numpy as np
+    import torch
+
+    if not isinstance(crops, list) or not crops:
+        raise ValueError("DINOv2 patch extraction requires a nonempty list of crops")
+    if not isinstance(backbone, torch.nn.Module):
+        raise TypeError("DINOv2 patch extraction requires a torch module")
+    config = getattr(backbone, "config", None)
+    if (getattr(config, "model_type", None) != "dinov2"
+            or getattr(config, "hidden_size", None) != 384
+            or getattr(config, "patch_size", None) != 14
+            or getattr(config, "num_hidden_layers", None) != 12):
+        raise ValueError("DINOv2 backbone config must match dinov2-small")
+
+    inputs = [dinov2_correspondence_input(crop) for crop in crops]
+    batch = torch.stack([item["pixel_values"] for item in inputs])
+    backbone = backbone.to(device="cpu", dtype=torch.float32).eval()
+    for parameter in backbone.parameters():
+        parameter.requires_grad_(False)
+    with torch.no_grad():
+        output = backbone(pixel_values=batch)
+    features = getattr(output, "last_hidden_state", None)
+    if not isinstance(features, torch.Tensor):
+        raise ValueError("DINOv2 backbone must return last_hidden_state as a torch Tensor")
+    if features.shape != (len(crops), 1025, 384):
+        raise ValueError("DINOv2 last_hidden_state must have shape Bx1025x384")
+    if features.dtype != torch.float32:
+        raise ValueError("DINOv2 last_hidden_state must be float32")
+    if features.device.type != "cpu":
+        raise ValueError("DINOv2 last_hidden_state must be on CPU")
+    if not torch.isfinite(features).all():
+        raise ValueError("DINOv2 last_hidden_state must be finite")
+    return {
+        "patch_features": features.detach().numpy()[:, 1:, :].copy(),
+        "input_bindings": [
+            {key: value for key, value in item.items() if key != "pixel_values"}
+            for item in inputs
+        ],
+    }
 
 
 def miewid_model_config(cache_dir):
@@ -36,6 +136,16 @@ def miewid_model_config(cache_dir):
     }
 
 
+def miewid_processor():
+    """Build the pinned MiewID image resize, tensor, and normalization pipeline."""
+    from torchvision import transforms
+
+    return transforms.Compose([
+        transforms.Resize((440, 440)), transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+    ])
+
+
 def load_miewid_model(cache_dir):
     """Use audited official model code and strictly load all tensors offline."""
     from unittest.mock import patch
@@ -43,7 +153,6 @@ def load_miewid_model(cache_dir):
     import timm
     import torch
     from safetensors.torch import load_model
-    from torchvision import transforms
     from transformers import AutoConfig, AutoModel
 
     config = miewid_model_config(cache_dir)
@@ -61,11 +170,7 @@ def load_miewid_model(cache_dir):
         model = AutoModel.from_config(official, trust_remote_code=True)
     load_model(model, str(snapshot / "model.safetensors"), strict=True)
     model = model.to(device="cpu", dtype=torch.float32).eval()
-    processor = transforms.Compose([
-        transforms.Resize((440, 440)), transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-    ])
-    return processor, model
+    return miewid_processor(), model
 
 
 def extract_miewid_features(models, images):
@@ -75,6 +180,32 @@ def extract_miewid_features(models, images):
     batch = torch.stack([processor(image) for image in images])
     with torch.inference_mode():
         return model(batch).cpu().numpy()
+
+
+def extract_miewid_feature_tensors(models, images):
+    """Extract detached MiewID embeddings for downstream trainable heads."""
+    import torch
+
+    processor, model = models
+    parameter = next(model.parameters())
+    model.eval()
+    with torch.inference_mode(False), torch.no_grad():
+        processed = [processor(image) for image in images]
+        if not processed:
+            raise ValueError("MiewID feature extraction requires at least one image")
+        batch = torch.stack(processed).to(device=parameter.device, dtype=parameter.dtype)
+        features = model(batch)
+    if not isinstance(features, torch.Tensor):
+        raise ValueError("MiewID features must be a torch Tensor")
+    if features.shape != (len(processed), _COMMON_MATCHER_FEATURE_DIMENSION):
+        raise ValueError(
+            f"MiewID features must be exactly {len(processed)}x{_COMMON_MATCHER_FEATURE_DIMENSION}"
+        )
+    if not features.is_floating_point():
+        raise ValueError("MiewID features must be floating point")
+    if not torch.isfinite(features).all():
+        raise ValueError("MiewID features must be finite")
+    return features.detach()
 
 
 def measure_common_crop_quality(crop):
@@ -161,6 +292,69 @@ def native_mask_rectangle_rgb(image, support):
     ys, xs = np.nonzero(support)
     bbox = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
     return bbox, image.crop(tuple(bbox))
+
+
+def native_region_rgb(crop, region):
+    """Crop a normalized region from a delivered native RGB crop without resizing."""
+    from PIL import Image
+
+    from .data.evidence import _region
+
+    if not isinstance(crop, Image.Image) or crop.mode != "RGB" or not crop.width or not crop.height:
+        raise ValueError("native region crop expects a nonempty PIL RGB image")
+    _region(region, "native region")
+    x0, y0, x1, y1 = region
+    bbox = [math.floor(x0 * crop.width), math.floor(y0 * crop.height),
+            math.ceil(x1 * crop.width), math.ceil(y1 * crop.height)]
+    return bbox, crop.crop(tuple(bbox))
+
+
+def native_region_grid(crop, region, grid_shape):
+    """Partition a native RGB crop into cells and count its normalized ROI pixels."""
+    import numpy as np
+
+    region_bbox, _ = native_region_rgb(crop, region)
+    if not isinstance(grid_shape, (list, tuple)) or len(grid_shape) != 2:
+        raise ValueError("native region grid shape must contain rows and columns")
+    if any(isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer))
+           for value in grid_shape):
+        raise ValueError("native region grid dimensions must be integers")
+
+    rows, columns = map(int, grid_shape)
+    width, height = crop.size
+    if rows <= 0 or columns <= 0 or rows > height or columns > width:
+        raise ValueError("native region grid dimensions must fit nonempty crop cells")
+
+    y_edges = [row * height // rows for row in range(rows + 1)]
+    x_edges = [column * width // columns for column in range(columns + 1)]
+    cell_bounds = np.array([
+        [x_edges[column], y_edges[row], x_edges[column + 1], y_edges[row + 1]]
+        for row in range(rows) for column in range(columns)
+    ], dtype=np.int64)
+    cell_pixel_counts = (
+        (cell_bounds[:, 2] - cell_bounds[:, 0])
+        * (cell_bounds[:, 3] - cell_bounds[:, 1])
+    ).astype(np.int64)
+    rx0, ry0, rx1, ry1 = region_bbox
+    intersection_width = np.maximum(
+        0, np.minimum(cell_bounds[:, 2], rx1) - np.maximum(cell_bounds[:, 0], rx0),
+    )
+    intersection_height = np.maximum(
+        0, np.minimum(cell_bounds[:, 3], ry1) - np.maximum(cell_bounds[:, 1], ry0),
+    )
+    region_pixel_counts = (intersection_width * intersection_height).astype(np.int64)
+
+    return {
+        "method_version": "pferi.native_region_grid.1",
+        "native_size": [width, height],
+        "region_bbox_xyxy_exclusive": region_bbox,
+        "grid_shape": [rows, columns],
+        "cell_bounds_xyxy_exclusive": cell_bounds,
+        "cell_pixel_counts": cell_pixel_counts,
+        "region_pixel_counts": region_pixel_counts,
+        "capacity": cell_pixel_counts.astype(np.float64) / (width * height),
+        "region_fraction": region_pixel_counts.astype(np.float64) / cell_pixel_counts,
+    }
 
 
 def _common_matcher_input(image_path, mask_path, output_folder, role):

@@ -21,6 +21,20 @@ PURPOSE_ROLES = {
     "EVALUATION": "EVALUATION",
 }
 COMPONENT_STATES = ("YES", "NO", "UNKNOWN")
+COMPONENT_FIELDS = (
+    "visibility_a", "detail_a", "visibility_b", "detail_b", "same_side", "common_extent",
+)
+SOURCE_COMPONENT_PROTOCOL = "pferi.source_component_development.1"
+
+# Original Phase 4 image-factor classes, separate from region-bound E component states.
+IMAGE_FACTOR_CLASSES = {
+    "pattern_visibility": ("high", "medium", "low", "none", "unknown"),
+    "side_visibility": ("left", "right", "both", "frontal", "rear", "unknown"),
+    "side_evidence_quality": ("high", "medium", "low", "none", "unknown"),
+    "body_fraction_visible": ("0_25", "26_50", "51_75", "76_100", "unknown"),
+    "blur_level": ("none", "mild", "moderate", "severe", "unknown"),
+    "occlusion_level": ("none", "mild", "moderate", "severe", "unknown"),
+}
 REFERENCE_STATES = (
     "TECHNICAL_FAILURE", "USABLE", "UNUSABLE", "UNKNOWN", "UNRESOLVED",
     "MISSING", "INCOMPLETE", "UNADJUDICATED",
@@ -139,6 +153,32 @@ def evidence_target(case: dict) -> dict | None:
         "detail_b": components["b"]["detail"],
         "same_side": components["same_side"],
         "common_extent": components["common_extent"],
+    }
+
+
+def source_component_target(observation: dict) -> dict:
+    """Admit a freshly bound source judgment for component development, not as truth."""
+    if observation["purpose"] != "QUALIFICATION":
+        raise ValueError("source component development requires original qualification observations")
+    targets, exclusions = {}, {}
+    for field in COMPONENT_FIELDS:
+        component = observation["components"][field]
+        targets[field] = component["state"] if component["source_applicable"] else None
+        exclusions[field] = None if component["source_applicable"] else (
+            component["observation_status"] if component["observation_status"] != "OBSERVED"
+            else component["condition"]
+        )
+    return {
+        "protocol": SOURCE_COMPONENT_PROTOCOL,
+        "reference_type": "SOURCE_SINGLE_ASSESSOR",
+        "independent_reference": False,
+        "source": {key: observation[key] for key in (
+            "cohort", "case_id", "source_case_id", "assessor_id", "source_export",
+            "purpose", "resolution_status", "prior_exposure",
+        )},
+        "targets": targets, "exclusions": exclusions,
+        "regions": {side: observation["regions"][side]["normalized_region"]
+                    if observation["regions"][side] else None for side in ("a", "b")},
     }
 
 
@@ -345,10 +385,39 @@ def validate_learning_bundle(bundle: dict, inventory: dict) -> dict:
 
 
 def summarize_learning_bundle(bundle: dict, inventory: dict) -> dict:
-    """Count validated case states, explicit roles, and recorded encounter crossings."""
+    """Count validated case states, raw component observations, roles, and encounter crossings."""
     cases_by_role = dict.fromkeys(ROLES, 0)
     identities_by_role = dict.fromkeys(ROLES, 0)
     states = dict.fromkeys(REFERENCE_STATES, 0)
+    component_fields = (
+        "visibility_a", "detail_a", "visibility_b", "detail_b", "same_side", "common_extent"
+    )
+    raw_components = {
+        "metadata": {
+            "interpretation": (
+                "Raw counts preserve source judgments and do not themselves assign training roles "
+                "or establish independent reference validity."
+            )
+        },
+        "complete_judgment_count": 0,
+        "incomplete_judgment_count": 0,
+        "purpose_counts": {
+            purpose: {"complete_judgment_count": 0, "incomplete_judgment_count": 0}
+            for purpose in PURPOSE_ROLES
+        },
+        "full_state_counts": {
+            field: dict.fromkeys(COMPONENT_STATES, 0) for field in component_fields
+        },
+        "conditional_detail_counts": {
+            side: dict.fromkeys(COMPONENT_STATES, 0) for side in ("a", "b")
+        },
+        "conditional_common_extent_counts": dict.fromkeys(COMPONENT_STATES, 0),
+        "located_region_observation_count": 0,
+        "distinct_image_ids_with_located_regions": 0,
+        "structural_common_extent_no_count": 0,
+        "review_flag_counts": {"SIDE_WITHOUT_TWO_LOCATED_REGIONS": 0},
+    }
+    located_image_ids = set()
     for role in bundle["roles"]:
         identities_by_role[role["role"]] += 1
     for case in bundle["cases"]:
@@ -366,6 +435,52 @@ def summarize_learning_bundle(bundle: dict, inventory: dict) -> dict:
         else:
             state = "UNADJUDICATED"
         states[state] += 1
+
+        if case["technical_failure"] is not None:
+            continue
+        purpose_counts = raw_components["purpose_counts"][case["purpose"]]
+        for judgment in case["judgments"]:
+            if judgment["status"] == "INCOMPLETE":
+                raw_components["incomplete_judgment_count"] += 1
+                purpose_counts["incomplete_judgment_count"] += 1
+                continue
+
+            raw_components["complete_judgment_count"] += 1
+            purpose_counts["complete_judgment_count"] += 1
+            components = judgment["components"]
+            field_states = {
+                "visibility_a": components["a"]["visibility"],
+                "detail_a": components["a"]["detail"],
+                "visibility_b": components["b"]["visibility"],
+                "detail_b": components["b"]["detail"],
+                "same_side": components["same_side"],
+                "common_extent": components["common_extent"],
+            }
+            for field, field_state in field_states.items():
+                raw_components["full_state_counts"][field][field_state] += 1
+
+            located = {}
+            for side in ("a", "b"):
+                image = components[side]
+                located[side] = image["region"] is not None
+                if located[side]:
+                    raw_components["located_region_observation_count"] += 1
+                    located_image_ids.add(case["images"][side]["image_id"])
+                if image["visibility"] == "YES" and located[side]:
+                    raw_components["conditional_detail_counts"][side][image["detail"]] += 1
+
+            same_side = components["same_side"]
+            common_extent = components["common_extent"]
+            both_located = located["a"] and located["b"]
+            both_visible = components["a"]["visibility"] == components["b"]["visibility"] == "YES"
+            if both_located and both_visible and same_side == "YES":
+                raw_components["conditional_common_extent_counts"][common_extent] += 1
+            if same_side == "NO" and common_extent == "NO":
+                raw_components["structural_common_extent_no_count"] += 1
+            if same_side in ("YES", "NO") and not both_located:
+                raw_components["review_flag_counts"]["SIDE_WITHOUT_TWO_LOCATED_REGIONS"] += 1
+
+    raw_components["distinct_image_ids_with_located_regions"] = len(located_image_ids)
 
     roles_by_identity = {record["individual_id"]: record["role"] for record in bundle["roles"]}
     encounter_roles = {}
@@ -385,6 +500,7 @@ def summarize_learning_bundle(bundle: dict, inventory: dict) -> dict:
         "cases_by_role": cases_by_role,
         "identities_by_role": identities_by_role,
         "evidence_reference_states": states,
+        "raw_component_observations": raw_components,
         "cross_role_encounter_group_count": sum(len(roles) > 1 for roles in encounter_roles.values()),
         "unknown_encounter_image_count": unknown_encounter_image_count,
     }

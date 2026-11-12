@@ -1,0 +1,41 @@
+{
+  "schema_version": "pferi.vendor_provenance.1",
+  "repository": "https://github.com/verlab/accelerated_features",
+  "commit": "e92685f57f8318b18725c5c8c0bd28c7fe188d9a",
+  "license": "Apache-2.0",
+  "license_file": "LICENSE",
+  "files": [
+    {
+      "path": "__init__.py",
+      "upstream_path": "modules/__init__.py",
+      "upstream_git_blob_sha1": "a730bea8a7928ea490d96982e77cab7c6abccebf",
+      "changes": []
+    },
+    {
+      "path": "model.py",
+      "upstream_path": "modules/model.py",
+      "upstream_git_blob_sha1": "57539fd35f881348b6bf9887738c7b56a6cbea4f",
+      "changes": []
+    },
+    {
+      "path": "interpolator.py",
+      "upstream_path": "modules/interpolator.py",
+      "upstream_git_blob_sha1": "699c1b88ffff56ccf364480282adeca8bc732a2a",
+      "changes": []
+    },
+    {
+      "path": "xfeat.py",
+      "upstream_path": "modules/xfeat.py",
+      "upstream_git_blob_sha1": "ce6c512d10d1e060e2264ba71725f81a3d31f0d4",
+      "changes": [
+        "Replaced absolute modules.model and modules.interpolator imports with package-relative imports; added a prominent modification notice. Numerical algorithms are unchanged."
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "upstream_path": "LICENSE",
+      "upstream_git_blob_sha1": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+      "changes": []
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "schema_version": "pferi.vendor_provenance.1",
+  "repository": "https://github.com/kornia/kornia",
+  "release": "0.9.0",
+  "commit": "40d8ef1e04649d80fc8c70d7b91e647ba63d3a2b",
+  "license": "Apache-2.0",
+  "license_file": "LICENSE",
+  "files": [
+    {
+      "path": "matching.py",
+      "upstream_path": "kornia/feature/matching.py",
+      "upstream_git_blob_sha1": "575d5cf6f309fcfd2d3ae834258a07ccb6e2b6ad",
+      "changes": [
+        "Extracted only _no_match, match_snn, match_smnn, and the distance-matrix helper.",
+        "Kept the CPU float32 torch.cdist distance path; removed MPS, ONNX/export, and half-precision branches.",
+        "Removed Kornia-specific shape and distance validation imports; the PF-ERI adapter supplies trusted Nx64 CPU float32 descriptors.",
+        "Added a prominent modification notice. This subset is not byte-identical to the upstream file."
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "upstream_path": "LICENSE",
+      "upstream_git_blob_sha1": "d9a10c0d8e868ebf8da0b3dc95bb0be634c34bfe",
+      "changes": []
+    }
+  ]
+}

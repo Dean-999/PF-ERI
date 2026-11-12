@@ -925,5 +925,1146 @@
         }
       ]
     }
-  ]
+  ],
+  "bibliographic_followup": {
+    "retrieved_at": "2026-10-20T02:23:50.131640+00:00",
+    "scope": "Bounded bibliographic resolution; first two relevance results per query, no exhaustive retrieval",
+    "records": [
+      {
+        "query": "On Combining Animal Re-Identification Models to Address Small Datasets",
+        "endpoint": "https://api.crossref.org/works?query.bibliographic=On+Combining+Animal+Re-Identification+Models+to+Address+Small+Datasets&rows=2&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype%2Ccontainer-title",
+        "status": "ok",
+        "total_results": 4574334,
+        "items": [
+          {
+            "DOI": "10.1007/s11263-025-02708-9",
+            "title": [
+              "On Combining Animal Re-Identification Models to Address Small Datasets"
+            ],
+            "author": [
+              {
+                "ORCID": "https://orcid.org/0000-0002-3222-1604",
+                "authenticated-orcid": false,
+                "given": "Aleksandr",
+                "family": "Algasov",
+                "sequence": "first",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Ekaterina",
+                "family": "Nepovinnykh",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Fedor",
+                "family": "Zolotarev",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Tuomas",
+                "family": "Eerola",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Heikki",
+                "family": "Kälviäinen",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Charles V.",
+                "family": "Stewart",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Lasha",
+                "family": "Otarashvili",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Jason A.",
+                "family": "Holmberg",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              }
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2026,
+                  1,
+                  30
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.1007/s11263-025-02708-9",
+            "type": "journal-article",
+            "container-title": [
+              "International Journal of Computer Vision"
+            ]
+          },
+          {
+            "DOI": "10.21203/rs.3.rs-10427175/v1",
+            "title": [
+              "Computer Vision - Model evaluation for Wildlife Re-Identification with Small Datasets"
+            ],
+            "author": [
+              {
+                "ORCID": "https://orcid.org/0009-0005-6819-6219",
+                "authenticated-orcid": false,
+                "given": "Rommel",
+                "family": "Sharma",
+                "sequence": "first",
+                "affiliation": [
+                  {
+                    "name": "Adobe Systems (United States)"
+                  }
+                ],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              }
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2026,
+                  7,
+                  22
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.21203/rs.3.rs-10427175/v1",
+            "type": "posted-content"
+          }
+        ],
+        "match_status": "RETURNED_ITEMS_UNADJUDICATED_EXCEPT_EXPLICIT_VERIFIED_MATCH_DOIS",
+        "verified_match_dois": [
+          "10.1007/s11263-025-02708-9"
+        ],
+        "verification_basis": "Title, venue/year and method matched against the primary publisher/author source; other returned items are not accepted citations."
+      },
+      {
+        "query": "WildFusion Individual Animal Identification with Calibrated Similarity Fusion",
+        "endpoint": "https://api.crossref.org/works?query.bibliographic=WildFusion+Individual+Animal+Identification+with+Calibrated+Similarity+Fusion&rows=2&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype%2Ccontainer-title",
+        "status": "ok",
+        "total_results": 2138635,
+        "items": [
+          {
+            "DOI": "10.1007/978-3-031-92387-6_2",
+            "title": [
+              "WildFusion: Individual Animal Identification with Calibrated Similarity Fusion"
+            ],
+            "author": [
+              {
+                "given": "Vojtěch",
+                "family": "Cermak",
+                "sequence": "first",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "ORCID": "https://orcid.org/0000-0002-6041-9722",
+                "authenticated-orcid": false,
+                "given": "Lukas",
+                "family": "Picek",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "ORCID": "https://orcid.org/0000-0001-8748-4308",
+                "authenticated-orcid": false,
+                "given": "Lukáš",
+                "family": "Adam",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "ORCID": "https://orcid.org/0000-0002-9428-3712",
+                "authenticated-orcid": false,
+                "given": "Lukáš",
+                "family": "Neumann",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "ORCID": "https://orcid.org/0000-0003-0863-4844",
+                "authenticated-orcid": false,
+                "given": "Jiří",
+                "family": "Matas",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              }
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2025
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.1007/978-3-031-92387-6_2",
+            "type": "book-chapter",
+            "container-title": [
+              "Lecture Notes in Computer Science",
+              "Computer Vision – ECCV 2024 Workshops"
+            ]
+          },
+          {
+            "DOI": "10.1007/s42991-021-00215-1",
+            "title": [
+              "Similarity learning networks for animal individual re-identification: an ecological perspective"
+            ],
+            "author": [
+              {
+                "ORCID": "https://orcid.org/0000-0002-6903-6605",
+                "authenticated-orcid": false,
+                "given": "Stefan",
+                "family": "Schneider",
+                "sequence": "first",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Graham W.",
+                "family": "Taylor",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Stefan C.",
+                "family": "Kremer",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              }
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2022,
+                  4,
+                  27
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.1007/s42991-021-00215-1",
+            "type": "journal-article",
+            "container-title": [
+              "Mammalian Biology"
+            ]
+          }
+        ],
+        "match_status": "RETURNED_ITEMS_UNADJUDICATED_EXCEPT_EXPLICIT_VERIFIED_MATCH_DOIS",
+        "verified_match_dois": [
+          "10.1007/978-3-031-92387-6_2"
+        ],
+        "verification_basis": "Title, venue/year and method matched against the primary publisher/author source; other returned items are not accepted citations."
+      },
+      {
+        "query": "Confidence-Calibrated Face and Kinship Verification",
+        "endpoint": "https://api.crossref.org/works?query.bibliographic=Confidence-Calibrated+Face+and+Kinship+Verification&rows=2&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype%2Ccontainer-title",
+        "status": "ok",
+        "total_results": 463674,
+        "items": [
+          {
+            "DOI": "10.1109/tifs.2023.3318957/mm1",
+            "title": [
+              "Confidence-Calibrated Face and Kinship Verification_supp1-3318957.pdf"
+            ],
+            "author": [
+              {
+                "given": "Xiuzhuang",
+                "family": "Zhou",
+                "sequence": "first",
+                "affiliation": [],
+                "role": [
+                  {
+                    "role": "author",
+                    "vocabulary": "crossref"
+                  }
+                ]
+              }
+            ],
+            "URL": "https://doi.org/10.1109/tifs.2023.3318957/mm1",
+            "type": "component"
+          },
+          {
+            "DOI": "10.1109/tifs.2023.3318957",
+            "title": [
+              "Confidence-Calibrated Face and Kinship Verification"
+            ],
+            "author": [
+              {
+                "ORCID": "https://orcid.org/0000-0002-9784-5792",
+                "authenticated-orcid": false,
+                "given": "Min",
+                "family": "Xu",
+                "sequence": "first",
+                "affiliation": [
+                  {
+                    "name": "College of Information and Engineering, Capital Normal University, Beijing, China"
+                  }
+                ],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "ORCID": "https://orcid.org/0000-0002-6450-0915",
+                "authenticated-orcid": false,
+                "given": "Ximiao",
+                "family": "Zhang",
+                "sequence": "additional",
+                "affiliation": [
+                  {
+                    "name": "College of Information and Engineering, Capital Normal University, Beijing, China"
+                  }
+                ],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "ORCID": "https://orcid.org/0000-0003-1458-4118",
+                "authenticated-orcid": false,
+                "given": "Xiuzhuang",
+                "family": "Zhou",
+                "sequence": "additional",
+                "affiliation": [
+                  {
+                    "name": "School of Artificial Intelligence, Beijing University of Posts and Telecommunications, Beijing, China"
+                  }
+                ],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              }
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2024
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.1109/tifs.2023.3318957",
+            "type": "journal-article",
+            "container-title": [
+              "IEEE Transactions on Information Forensics and Security"
+            ]
+          }
+        ],
+        "match_status": "RETURNED_ITEMS_UNADJUDICATED_EXCEPT_EXPLICIT_VERIFIED_MATCH_DOIS",
+        "verified_match_dois": [
+          "10.1109/tifs.2023.3318957"
+        ],
+        "verification_basis": "Title, venue/year and method matched against the primary publisher/author source; other returned items are not accepted citations."
+      },
+      {
+        "query": "Concept Bottleneck Models",
+        "endpoint": "https://api.crossref.org/works?query.bibliographic=Concept+Bottleneck+Models&rows=2&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype%2Ccontainer-title",
+        "status": "ok",
+        "total_results": 1499731,
+        "items": [
+          {
+            "DOI": "10.2139/ssrn.6517596",
+            "title": [
+              "Sparse Concept Absence Network for Concept Bottleneck Models"
+            ],
+            "author": [
+              {
+                "ORCID": "https://orcid.org/0009-0009-8918-3125",
+                "authenticated-orcid": true,
+                "given": "Matthew  John",
+                "family": "Cockayne",
+                "sequence": "first",
+                "affiliation": [],
+                "role": [
+                  {
+                    "role": "author",
+                    "vocabulary": "crossref"
+                  }
+                ]
+              },
+              {
+                "ORCID": "https://orcid.org/0000-0001-6759-7698",
+                "authenticated-orcid": true,
+                "given": "Marco",
+                "family": "Ortolani",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "role": "author",
+                    "vocabulary": "crossref"
+                  }
+                ]
+              },
+              {
+                "ORCID": "https://orcid.org/0000-0002-2518-7364",
+                "authenticated-orcid": true,
+                "given": "Baidaa",
+                "family": "Al-Bander",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "role": "author",
+                    "vocabulary": "crossref"
+                  }
+                ]
+              }
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2026
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.2139/ssrn.6517596",
+            "type": "posted-content"
+          },
+          {
+            "DOI": "10.21203/rs.3.rs-9487691/v1",
+            "title": [
+              "An Agent-Based Concept Generation ApproachUsing Concept Bottleneck Models for ChestRadiograph Classification"
+            ],
+            "author": [
+              {
+                "given": "Mehmet",
+                "family": "Varan",
+                "sequence": "first",
+                "affiliation": [
+                  {
+                    "name": "Izmir Institute of Technology"
+                  }
+                ],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Fatih",
+                "family": "Soygazi",
+                "sequence": "additional",
+                "affiliation": [
+                  {
+                    "name": "Adnan Menderes University"
+                  }
+                ],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              },
+              {
+                "given": "Damla",
+                "family": "Oguz",
+                "sequence": "additional",
+                "affiliation": [
+                  {
+                    "name": "Izmir Institute of Technology"
+                  }
+                ],
+                "role": [
+                  {
+                    "vocabulary": "crossref",
+                    "role": "author"
+                  }
+                ]
+              }
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2026,
+                  7,
+                  17
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.21203/rs.3.rs-9487691/v1",
+            "type": "posted-content"
+          }
+        ],
+        "match_status": "RETURNED_ITEMS_UNADJUDICATED_EXCEPT_EXPLICIT_VERIFIED_MATCH_DOIS"
+      },
+      {
+        "query": "Learning-Based Confidence Estimation for Deep Neural Networks",
+        "endpoint": "https://api.crossref.org/works?query.bibliographic=Learning-Based+Confidence+Estimation+for+Deep+Neural+Networks&rows=2&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype%2Ccontainer-title",
+        "status": "error",
+        "error": "HTTP Error 429: Too Many Requests",
+        "retry": {
+          "status": "ok",
+          "total_results": 11293673,
+          "items": [
+            {
+              "DOI": "10.5220/0014568700005024",
+              "title": [
+                "Deep Learning Based Cyclone Intensity Estimation System Using Infrared Satellite Imagery and TensorFlow Neural Networks"
+              ],
+              "author": [
+                {
+                  "given": "Infant",
+                  "family": "A.",
+                  "sequence": "first",
+                  "affiliation": [
+                    {
+                      "name": "Division of Artificial Intelligence and Machine Learning, Karunya Institute of Technology and Sciences, Coimbatore, Tamil Nadu, India"
+                    }
+                  ],
+                  "role": [
+                    {
+                      "vocabulary": "crossref",
+                      "role": "author"
+                    }
+                  ]
+                },
+                {
+                  "given": "T.",
+                  "family": "Jebaseeli",
+                  "sequence": "additional",
+                  "affiliation": [
+                    {
+                      "name": "Division of Artificial Intelligence and Machine Learning, Karunya Institute of Technology and Sciences, Coimbatore, Tamil Nadu, India"
+                    }
+                  ],
+                  "role": [
+                    {
+                      "vocabulary": "crossref",
+                      "role": "author"
+                    }
+                  ]
+                }
+              ],
+              "published": {
+                "date-parts": [
+                  [
+                    2025
+                  ]
+                ]
+              },
+              "URL": "https://doi.org/10.5220/0014568700005024",
+              "type": "proceedings-article",
+              "container-title": [
+                "Proceedings of the 1st International Conference on Computational and Cognitive Systems Science"
+              ]
+            },
+            {
+              "DOI": "10.1016/s0893-6080(99)00080-5",
+              "title": [
+                "Construction of confidence intervals for neural networks based on least squares estimation"
+              ],
+              "author": [
+                {
+                  "given": "I.",
+                  "family": "Rivals",
+                  "sequence": "first",
+                  "affiliation": [],
+                  "role": [
+                    {
+                      "vocabulary": "crossref",
+                      "role": "author"
+                    }
+                  ]
+                },
+                {
+                  "given": "L.",
+                  "family": "Personnaz",
+                  "sequence": "additional",
+                  "affiliation": [],
+                  "role": [
+                    {
+                      "vocabulary": "crossref",
+                      "role": "author"
+                    }
+                  ]
+                }
+              ],
+              "published": {
+                "date-parts": [
+                  [
+                    2000,
+                    6
+                  ]
+                ]
+              },
+              "URL": "https://doi.org/10.1016/s0893-6080(99)00080-5",
+              "type": "journal-article",
+              "container-title": [
+                "Neural Networks"
+              ]
+            }
+          ]
+        },
+        "match_status": "RETURNED_ITEMS_UNADJUDICATED_EXCEPT_EXPLICIT_VERIFIED_MATCH_DOIS"
+      },
+      {
+        "query": "Dyadic robust standard errors for inference on directed dyads",
+        "endpoint": "https://api.crossref.org/works?query.bibliographic=Dyadic+robust+standard+errors+for+inference+on+directed+dyads&rows=2&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype%2Ccontainer-title",
+        "status": "error",
+        "error": "HTTP Error 429: Too Many Requests",
+        "retry": {
+          "status": "ok",
+          "total_results": 999598,
+          "items": [
+            {
+              "DOI": "10.1017/cbo9780511815874.019",
+              "title": [
+                "On the So-Called “Huber Sandwich Estimator” and “Robust Standard Errors”"
+              ],
+              "published": {
+                "date-parts": [
+                  [
+                    2009,
+                    11,
+                    23
+                  ]
+                ]
+              },
+              "URL": "https://doi.org/10.1017/cbo9780511815874.019",
+              "type": "book-chapter",
+              "container-title": [
+                "Statistical Models and Causal Inference"
+              ]
+            },
+            {
+              "DOI": "10.4135/9781412985109.n5",
+              "title": [
+                "Standard Errors for Robust Regression"
+              ],
+              "published": {
+                "date-parts": [
+                  [
+                    2008
+                  ]
+                ]
+              },
+              "URL": "https://doi.org/10.4135/9781412985109.n5",
+              "type": "book-chapter",
+              "container-title": [
+                "Modern Methods for Robust Regression"
+              ]
+            }
+          ]
+        },
+        "match_status": "RETURNED_ITEMS_UNADJUDICATED_EXCEPT_EXPLICIT_VERIFIED_MATCH_DOIS"
+      },
+      {
+        "query": "Sample size estimation for approximate confidence intervals of binomial proportion",
+        "endpoint": "https://api.crossref.org/works?query.bibliographic=Sample+size+estimation+for+approximate+confidence+intervals+of+binomial+proportion&rows=2&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype%2Ccontainer-title",
+        "status": "ok",
+        "total_results": 1410220,
+        "items": [
+          {
+            "DOI": "10.1201/b12670-8",
+            "title": [
+              "- Confidence Intervals for a Simple Binomial Proportion"
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2012,
+                  8,
+                  25
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.1201/b12670-8",
+            "type": "book-chapter",
+            "container-title": [
+              "Confidence Intervals for Proportions and Related Measures of Effect Size"
+            ]
+          },
+          {
+            "DOI": "10.1201/b12670-4",
+            "title": [
+              "Confidence Intervals for a Simple Binomial Proportion"
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2012,
+                  8,
+                  25
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.1201/b12670-4",
+            "type": "book-chapter",
+            "container-title": [
+              "Chapman &amp; Hall/CRC Biostatistics Series",
+              "Confidence Intervals for Proportions and Related Measures of Effect Size"
+            ]
+          }
+        ],
+        "match_status": "RETURNED_ITEMS_UNADJUDICATED_EXCEPT_EXPLICIT_VERIFIED_MATCH_DOIS"
+      },
+      {
+        "query": "Promises and Pitfalls of Black-Box Concept Learning Models",
+        "endpoint": "https://api.crossref.org/works?query.bibliographic=Promises+and+Pitfalls+of+Black-Box+Concept+Learning+Models&rows=2&select=DOI%2Ctitle%2Cauthor%2Cpublished%2CURL%2Ctype%2Ccontainer-title",
+        "status": "ok",
+        "total_results": 4792174,
+        "items": [
+          {
+            "DOI": "10.14711/thesis-991012752659503412",
+            "title": [
+              "Counterfactual explanations for black box machine learning models"
+            ],
+            "author": [
+              {
+                "given": "Yingpeng",
+                "family": "Zhu",
+                "sequence": "first",
+                "affiliation": [],
+                "role": [
+                  {
+                    "role": "author",
+                    "vocabulary": "crossref"
+                  }
+                ]
+              }
+            ],
+            "URL": "https://doi.org/10.14711/thesis-991012752659503412",
+            "type": "dissertation"
+          },
+          {
+            "DOI": "10.1596/978-0-8213-8453-4",
+            "title": [
+              "The Black Box of Governmental Learning"
+            ],
+            "author": [
+              {
+                "given": "Raoul",
+                "family": "Blindenbacher",
+                "sequence": "first",
+                "affiliation": [],
+                "role": [
+                  {
+                    "role": "author",
+                    "vocabulary": "crossref"
+                  }
+                ]
+              },
+              {
+                "given": "Bidjan",
+                "family": "Nashat",
+                "sequence": "additional",
+                "affiliation": [],
+                "role": [
+                  {
+                    "role": "author",
+                    "vocabulary": "crossref"
+                  }
+                ]
+              }
+            ],
+            "published": {
+              "date-parts": [
+                [
+                  2010,
+                  6,
+                  6
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.1596/978-0-8213-8453-4",
+            "type": "monograph"
+          }
+        ],
+        "match_status": "RETURNED_ITEMS_UNADJUDICATED_EXCEPT_EXPLICIT_VERIFIED_MATCH_DOIS"
+      },
+      {
+        "requested_doi": "10.1214/24-AOAS1998",
+        "endpoint": "https://api.crossref.org/works/10.1214%2F24-AOAS1998",
+        "status": "ok",
+        "item": {
+          "DOI": "10.1214/24-aoas1998",
+          "title": [
+            "Learn then test: Calibrating predictive algorithms to achieve risk control"
+          ],
+          "author": [
+            {
+              "given": "Anastasios N.",
+              "family": "Angelopoulos",
+              "sequence": "first",
+              "affiliation": [
+                {
+                  "name": "Department of Electrical Engineering and Computer Science, University of California, Berkeley"
+                }
+              ],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Stephen",
+              "family": "Bates",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Department of Electrical Engineering and Computer Science, Massachusetts Institute of Technology"
+                }
+              ],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Emmanuel J.",
+              "family": "Candès",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Department of Statistics, Stanford University"
+                }
+              ],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Michael I.",
+              "family": "Jordan",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Department of Electrical Engineering and Computer Science, University of California, Berkeley"
+                }
+              ],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "Lihua",
+              "family": "Lei",
+              "sequence": "additional",
+              "affiliation": [
+                {
+                  "name": "Stanford Graduate School of Business"
+                }
+              ],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2025,
+                6,
+                1
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1214/24-aoas1998",
+          "type": "journal-article",
+          "container-title": [
+            "The Annals of Applied Statistics"
+          ]
+        }
+      },
+      {
+        "requested_doi": "10.1093/biomet/26.4.404",
+        "endpoint": "https://api.crossref.org/works/10.1093%2Fbiomet%2F26.4.404",
+        "status": "ok",
+        "item": {
+          "DOI": "10.1093/biomet/26.4.404",
+          "title": [
+            "THE USE OF CONFIDENCE OR FIDUCIAL LIMITS ILLUSTRATED IN THE CASE OF THE BINOMIAL"
+          ],
+          "author": [
+            {
+              "given": "C. J.",
+              "family": "CLOPPER",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            },
+            {
+              "given": "E. S.",
+              "family": "PEARSON",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                1934
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1093/biomet/26.4.404",
+          "type": "journal-article",
+          "container-title": [
+            "Biometrika"
+          ]
+        }
+      },
+      {
+        "requested_doi": "10.3758/s13428-021-01728-w",
+        "endpoint": "https://api.crossref.org/works/10.3758%2Fs13428-021-01728-w",
+        "status": "ok",
+        "item": {
+          "DOI": "10.3758/s13428-021-01728-w",
+          "title": [
+            "The paired A–Not A design within signal detection theory: Description, differentiation, power analysis and application"
+          ],
+          "author": [
+            {
+              "ORCID": "https://orcid.org/0000-0003-0877-0483",
+              "authenticated-orcid": false,
+              "given": "Nina",
+              "family": "Düvel",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            },
+            {
+              "ORCID": "https://orcid.org/0000-0003-3356-3478",
+              "authenticated-orcid": false,
+              "given": "Reinhard",
+              "family": "Kopiez",
+              "sequence": "additional",
+              "affiliation": [],
+              "role": [
+                {
+                  "role": "author",
+                  "vocabulary": "crossref"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2022,
+                2,
+                7
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.3758/s13428-021-01728-w",
+          "type": "journal-article",
+          "container-title": [
+            "Behavior Research Methods"
+          ]
+        }
+      },
+      {
+        "requested_doi": "10.1016/j.spl.2013.09.005",
+        "endpoint": "https://api.crossref.org/works/10.1016%2Fj.spl.2013.09.005",
+        "status": "ok",
+        "item": {
+          "DOI": "10.1016/j.spl.2013.09.005",
+          "title": [
+            "A note on bootstrap confidence intervals for proportions"
+          ],
+          "author": [
+            {
+              "given": "Weizhen",
+              "family": "Wang",
+              "sequence": "first",
+              "affiliation": [],
+              "role": [
+                {
+                  "vocabulary": "crossref",
+                  "role": "author"
+                }
+              ]
+            }
+          ],
+          "published": {
+            "date-parts": [
+              [
+                2013,
+                12
+              ]
+            ]
+          },
+          "URL": "https://doi.org/10.1016/j.spl.2013.09.005",
+          "type": "journal-article",
+          "container-title": [
+            "Statistics &amp; Probability Letters"
+          ]
+        }
+      },
+      {
+        "query": "10.52202/085713-0188",
+        "endpoint": "https://api.crossref.org/works/10.52202%2F085713-0188",
+        "access_date_local": "2026-10-25",
+        "timezone": "America/New_York",
+        "status": "exact_doi_title_match",
+        "items": [
+          {
+            "DOI": "10.52202/085713-0188",
+            "title": [
+              "An Analysis of Concept Bottleneck Models: Measuring, Understanding, and Mitigating the Impact of Noisy Annotations"
+            ],
+            "type": "proceedings-article",
+            "published": {
+              "date-parts": [
+                [
+                  2025
+                ]
+              ]
+            },
+            "URL": "https://doi.org/10.52202/085713-0188"
+          }
+        ],
+        "scope": "Metadata verification only; content evidence comes from the versioned paper and official proceedings."
+      }
+    ]
+  }
 }

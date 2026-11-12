@@ -166,7 +166,7 @@ def test_valid_bundle_keeps_unknown_missing_and_unfinished_distinct_and_is_read_
     assert path.read_bytes() == before_file
     assert inventory == before_inventory
     states = summarize_learning_bundle(bundle, inventory)
-    assert states == {
+    assert {key: value for key, value in states.items() if key != "raw_component_observations"} == {
         "case_count": 10,
         "cases_by_role": {"DEVELOPMENT": 8, "VALIDATION": 1, "EVALUATION": 1},
         "identities_by_role": {"DEVELOPMENT": 15, "VALIDATION": 2, "EVALUATION": 2},
@@ -205,6 +205,65 @@ def test_valid_bundle_keeps_unknown_missing_and_unfinished_distinct_and_is_read_
     assert evidence_target(cases["failed"]) is None
     assert bundle == expected_bundle
     assert inventory == before_inventory
+
+
+def test_raw_component_observations_keep_partial_and_unresolved_judgments_descriptive(tmp_path):
+    _, bundle, inventory = _fixture(tmp_path)
+    region = _components()["a"]["region"]
+    unadjudicated = next(case for case in bundle["cases"] if case["case_id"] == "unadjudicated")
+    raw_unadjudicated = {
+        "a": {"visibility": "YES", "detail": "NO", "region": region},
+        "b": {"visibility": "NO", "detail": "UNKNOWN", "region": None},
+        "same_side": "YES",
+        "common_extent": "UNKNOWN",
+    }
+    for judgment in unadjudicated["judgments"]:
+        judgment["components"] = copy.deepcopy(raw_unadjudicated)
+
+    diagnostic = next(case for case in bundle["cases"] if case["case_id"] == "unusable")
+    raw_opposite_sides = {
+        "a": {"visibility": "UNKNOWN", "detail": "UNKNOWN", "region": None},
+        "b": {"visibility": "YES", "detail": "YES", "region": region},
+        "same_side": "NO",
+        "common_extent": "NO",
+    }
+    for judgment in diagnostic["judgments"]:
+        judgment["components"] = copy.deepcopy(raw_opposite_sides)
+
+    summary = summarize_learning_bundle(bundle, inventory)
+    raw = summary["raw_component_observations"]
+    assert raw["metadata"]["interpretation"] == (
+        "Raw counts preserve source judgments and do not themselves assign training roles "
+        "or establish independent reference validity."
+    )
+    assert raw["complete_judgment_count"] == 10
+    assert raw["incomplete_judgment_count"] == 1
+    assert raw["purpose_counts"] == {
+        "QUALIFICATION": {"complete_judgment_count": 2, "incomplete_judgment_count": 0},
+        "DIAGNOSTIC": {"complete_judgment_count": 2, "incomplete_judgment_count": 0},
+        "TRAINING": {"complete_judgment_count": 6, "incomplete_judgment_count": 1},
+        "VALIDATION": {"complete_judgment_count": 0, "incomplete_judgment_count": 0},
+        "EVALUATION": {"complete_judgment_count": 0, "incomplete_judgment_count": 0},
+    }
+    assert raw["full_state_counts"] == {
+        "visibility_a": {"YES": 6, "NO": 0, "UNKNOWN": 4},
+        "detail_a": {"YES": 4, "NO": 2, "UNKNOWN": 4},
+        "visibility_b": {"YES": 6, "NO": 2, "UNKNOWN": 2},
+        "detail_b": {"YES": 6, "NO": 0, "UNKNOWN": 4},
+        "same_side": {"YES": 6, "NO": 2, "UNKNOWN": 2},
+        "common_extent": {"YES": 4, "NO": 2, "UNKNOWN": 4},
+    }
+    assert raw["conditional_detail_counts"] == {
+        "a": {"YES": 4, "NO": 2, "UNKNOWN": 0},
+        "b": {"YES": 6, "NO": 0, "UNKNOWN": 0},
+    }
+    assert raw["conditional_common_extent_counts"] == {"YES": 4, "NO": 0, "UNKNOWN": 0}
+    assert raw["located_region_observation_count"] == 12
+    assert raw["distinct_image_ids_with_located_regions"] == 6
+    assert raw["structural_common_extent_no_count"] == 2
+    assert raw["review_flag_counts"] == {"SIDE_WITHOUT_TWO_LOCATED_REGIONS": 4}
+    assert evidence_target(unadjudicated) is None
+    assert summary["evidence_reference_states"]["TECHNICAL_FAILURE"] == 1
 
 
 def _load_mutated(tmp_path, bundle, inventory):

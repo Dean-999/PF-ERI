@@ -1,0 +1,35 @@
+{
+  "schema_version": "pferi.vendor_provenance.1",
+  "repository": "https://github.com/xialeiliu/RankIQA",
+  "commit": "22ca65cd0156b5b428cecd55ed939366fb64d2e5",
+  "license": "MIT",
+  "license_file": "LICENSE",
+  "files": [
+    {
+      "path": "core.py",
+      "upstream_sources": [
+        {
+          "path": "src/MyLossLayer/netloss_tid2013.py",
+          "url": "https://raw.githubusercontent.com/xialeiliu/RankIQA/22ca65cd0156b5b428cecd55ed939366fb64d2e5/src/MyLossLayer/netloss_tid2013.py",
+          "content_sha256": "a430bed4b07f51af74985cd81923165caed66eeefd7608084f6b7d7c49b9d430"
+        }
+      ],
+      "changes": [
+        "Retained strict within-group ordered hinge pairs and sum-of-hinges divided by score count.",
+        "Replaced fixed Caffe grouping and benchmark margin with dynamic rows/levels and a caller-supplied margin.",
+        "Removed the Caffe layer and all dataset-specific data layout."
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "upstream_path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/xialeiliu/RankIQA/22ca65cd0156b5b428cecd55ed939366fb64d2e5/LICENSE",
+      "content_sha256": "1a6e0c7acc8e464c6911a54862ff43d6b7cbfcfb5c41fcd4c8fb4c0426fc6964",
+      "changes": []
+    }
+  ],
+  "adaptation_limits": [
+    "Each score row must contain one content item ordered from least to most distorted; only pairs inside a row are compared.",
+    "The caller supplies the margin; this core does not establish a distortion rubric, image-quality calibration, or PF-ERI scientific benefit."
+  ]
+}

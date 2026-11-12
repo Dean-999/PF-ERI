@@ -8,3 +8,41 @@ reference_basis: PROVIDER_EXPERT_CURATED
 independent_field_validation: NOT_ESTABLISHED
 historical_access: UNKNOWN
 checkpoint_overlap: UNKNOWN
+processing:
+  feature_caches:
+    - kind: retrieval
+      path: local_data/history/outputs/m4
+  historical_measurements: local_data/czechlynx/czechlynx_stage1_measurements.csv
+  learning_bundles: []
+manual_annotation_source:
+  id: owner_supplied_task15i_development_screen
+  package_root: local_data/learning/legacy/owner_supplied/task15i_development_screen
+external_sources:
+  eidc_chornobyl:
+    root: local_data/external/eidc_chornobyl
+    provider_url: https://catalogue.ceh.ac.uk/documents/c099d04e-72e0-4ee9-ac72-11dc004ec1f6
+    intended_use: Use provider-reported individual IDs at their original event/individual record unit.
+    reference_basis: PROVIDER_REPORTED
+    rights_status: OGL_V3_ATTRIBUTION_REQUIRED
+    author_delivery:
+      - Optional clarification for future independent confirmation of cross-camera linkage and uncertainty.
+      - Additional camera or multi-animal instance records if needed for a later image-bound condition.
+  bavarian_flank:
+    root: local_data/external/bavarian_flank
+    provider_url: https://ietresearch.onlinelibrary.wiley.com/doi/full/10.1049/cvi2.70024
+    intended_use: Original left/right image-side supervision candidate; not common-extent truth.
+    rights_status: OWNER_HANDLES_AUTHOR_PERMISSION
+    author_delivery:
+      - Original unmodified images and image-to-left/right label table with side convention.
+      - Original splits, identity and camera/event linkage, and uncertain/excluded cases.
+      - Image-use terms and any available provider masks or boxes with coordinate convention.
+  crolynx_zagreb:
+    root: local_data/external/crolynx_zagreb
+    provider_url: https://crolynx.vef.hr/info/en/
+    intended_use: Use the authors' original reference, algorithm-output and review fields at their review-row unit.
+    reference_basis: PROVIDER_REPORTED
+    rights_status: OWNER_HANDLES_SIGNED_PERMISSION
+    author_delivery:
+      - Original unmodified images and image-to-individual export, including unresolved identities.
+      - Camera/event linkage, side convention and original assessor confidence if recorded.
+      - Signed use permission, prior Whiskerbook/MiewID use, and any original masks or boxes.

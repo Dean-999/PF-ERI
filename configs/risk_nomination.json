@@ -1,0 +1,11 @@
+{
+  "schema_version": "pferi.risk_nomination_config.1",
+  "method_version": "pferi.source_stratified_crossed_pairs.1",
+  "resources_config": "configs/resources.yaml",
+  "source_catalog": "outputs/m2/risk_preparation/catalog",
+  "seed": 20261030,
+  "sources": ["foe_bohemia", "foe_carpaths", "snpa"],
+  "fit_groups_per_source": 32,
+  "tune_groups_per_source": 16,
+  "extraction_max_seconds": 600
+}
