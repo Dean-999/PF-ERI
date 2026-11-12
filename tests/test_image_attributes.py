@@ -16,7 +16,7 @@ from pferi.data.image_attributes import (
     Design, _cohen_kappa, _frame, _frame_row, _packet, _stop_rule, assign_sessions, collect_image_attributes,
     prepare_image_attributes, select_frame_items,
 )
-from pferi.data.review_materials import SOURCES
+from pferi.data.core import SOURCES
 from pferi.data.review_page import render_image_attribute_page
 
 

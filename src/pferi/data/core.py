@@ -10,6 +10,7 @@ import yaml
 
 
 SOURCE_COLUMNS = {"path", "source", "unique_name", "encounter", "mask", "pose"}
+SOURCES = ("foe_bohemia", "foe_carpaths", "snpa")
 
 
 def sha256_file(path: Path) -> str:

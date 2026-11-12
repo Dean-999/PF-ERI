@@ -1,9 +1,4 @@
 import json
-import os
-import runpy
-import subprocess
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,10 +6,6 @@ from PIL import Image
 
 from pferi.data.core import sha256_file
 from pferi import matcher
-
-
-ROOT = Path(__file__).resolve().parents[1]
-INSPECTOR = ROOT / "scripts" / "inspect_matcher.py"
 
 
 def _gray_crop(values):
@@ -68,89 +59,6 @@ def _run(tmp_path, extract_features, *, output_name="run", image_paths=None, mas
         *image_paths, tmp_path / output_name, mask_a=mask_paths[0], mask_b=mask_paths[1],
         extract_features=extract_features, config=_config(), provenance={"test": "synthetic"},
     )
-
-
-def _snapshot_tree(root):
-    return {
-        path.relative_to(root): path.read_bytes() if path.is_file() else None
-        for path in root.rglob("*")
-    }
-
-
-def _inspect_cli(tmp_path, folder):
-    environment = os.environ.copy()
-    environment["PYTHONPATH"] = str(ROOT / "src")
-    environment["PYTHONDONTWRITEBYTECODE"] = "1"
-    return subprocess.run(
-        [sys.executable, str(INSPECTOR), str(folder)], cwd=tmp_path, env=environment,
-        capture_output=True, text=True, check=False,
-    )
-
-
-def _inspect_with_guards(folder, monkeypatch):
-    from pferi import io
-    from pferi.data import core
-
-    def forbidden(*_args, **_kwargs):
-        raise AssertionError("matcher inspection invoked execution or persistence")
-
-    for module, name in (
-        (matcher, "load_miewid_model"),
-        (matcher, "extract_miewid_features"),
-        (matcher, "run_common_matcher_pair"),
-        (io, "_atomic_write_json"),
-        (core, "write_csv"),
-    ):
-        monkeypatch.setattr(module, name, forbidden)
-
-    monkeypatch.setattr(sys, "argv", [str(INSPECTOR), str(folder)])
-    runpy.run_path(str(INSPECTOR), run_name="inspect_matcher")["main"]()
-
-
-@pytest.mark.parametrize("component_status", ["COMPLETED", "FAILED"])
-def test_inspector_cli_success_is_read_only_and_uses_saved_features(
-    tmp_path, monkeypatch, component_status,
-):
-    features = np.zeros((2, 2152), dtype=np.float32)
-    features[:, 0] = 1
-    if component_status == "FAILED":
-        features[0, 0] = np.nan
-        with pytest.raises(ValueError, match="finite"):
-            _run(tmp_path, lambda _crops: features)
-    else:
-        _run(tmp_path, lambda _crops: features)
-    before = _snapshot_tree(tmp_path)
-
-    completed = _inspect_cli(tmp_path, tmp_path / "run")
-    assert completed.returncode == 0, completed.stderr
-    assert f'"status": "{component_status}"' in completed.stdout
-    assert '"identity_verification": "NOT_ASSESSED"' in completed.stdout
-    assert '"scientific_status": "UNVALIDATED"' in completed.stdout
-    assert _snapshot_tree(tmp_path) == before
-
-    _inspect_with_guards(tmp_path / "run", monkeypatch)
-    assert _snapshot_tree(tmp_path) == before
-
-
-def test_inspector_cli_failure_is_read_only_and_uses_no_execution_or_writers(tmp_path, monkeypatch):
-    features = np.zeros((2, 2152), dtype=np.float32)
-    features[:, 0] = 1
-    _run(tmp_path, lambda _crops: features)
-
-    result_path = tmp_path / "run" / "result.json"
-    result = json.loads(result_path.read_text())
-    result["score"] = 0.5
-    result_path.write_text(json.dumps(result))
-    before_failure = _snapshot_tree(tmp_path)
-
-    failed = _inspect_cli(tmp_path, tmp_path / "run")
-    assert failed.returncode != 0
-    assert "score changed" in failed.stderr
-    assert _snapshot_tree(tmp_path) == before_failure
-
-    with pytest.raises(ValueError, match="score changed"):
-        _inspect_with_guards(tmp_path / "run", monkeypatch)
-    assert _snapshot_tree(tmp_path) == before_failure
 
 
 def test_runner_binds_exact_native_rgb_rectangles_and_loader_replays_score(tmp_path):
@@ -346,13 +254,10 @@ def test_common_crop_quality_preserves_unknown_reasons(pixels, reason):
     assert measured["reason"] == reason
 
 
-def test_dark_textured_native_crop_is_measured_when_content_bounds_are_unresolved():
+def test_dark_textured_native_crop_is_measured():
     pixels = (np.arange(64, dtype=np.uint8).reshape(8, 8) % 17) + 1
     rgb = np.repeat(pixels[..., None], 3, axis=2)
 
-    from pferi.stage1.measure import content_bounds
-
-    assert content_bounds(rgb) is None
     measured = matcher.measure_common_crop_quality(Image.fromarray(rgb, mode="RGB"))
     assert measured["status"] == "MEASURED"
     assert measured["value"] is not None

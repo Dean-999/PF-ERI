@@ -23,8 +23,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, __version__ as PILLOW_VERSION
 
-from pferi.data.core import image_id, sha256_file, source_path
-from pferi.data.review_materials import SOURCES
+from pferi.data.core import SOURCES, image_id, sha256_file, source_path
 from pferi.data.review_page import render_image_attribute_page
 from pferi.io import _atomic_write_json
 from pferi.mask_qa import decode_mask

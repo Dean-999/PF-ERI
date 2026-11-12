@@ -208,12 +208,33 @@ def extract_miewid_feature_tensors(models, images):
     return features.detach()
 
 
+def _laplacian_variance(gray):
+    if min(gray.shape) < 3:
+        return None
+    center = gray[1:-1, 1:-1]
+    values = gray[:-2, 1:-1] + gray[2:, 1:-1] + gray[1:-1, :-2] + gray[1:-1, 2:] - 4 * center
+    return float(values.var()) if values.size else None
+
+
+def _region_metrics(rgb):
+    import numpy as np
+
+    gray = rgb.astype(np.float64) @ np.array([0.299, 0.587, 0.114])
+    if gray.size == 0:
+        return {"brightness": None, "contrast": None, "blur": None, "exposure_clipping": None}
+    clipped = np.any((rgb.reshape(-1, 3) == 0) | (rgb.reshape(-1, 3) == 255), axis=1)
+    return {
+        "brightness": float(gray.mean()),
+        "contrast": float(gray.std()),
+        "blur": _laplacian_variance(gray),
+        "exposure_clipping": float(clipped.mean()),
+    }
+
+
 def measure_common_crop_quality(crop):
     """Measure native RGB crop detail without making an identity claim."""
     import numpy as np
     from PIL import Image
-
-    from .stage1.measure import _region_metrics
 
     if not isinstance(crop, Image.Image) or crop.mode != "RGB":
         raise ValueError("common crop quality expects a PIL RGB image")
@@ -294,15 +315,24 @@ def native_mask_rectangle_rgb(image, support):
     return bbox, image.crop(tuple(bbox))
 
 
+def _validate_region(value, where):
+    if not isinstance(value, list) or len(value) != 4:
+        raise ValueError(f"{where} must contain four normalized coordinates")
+    for index, coord in enumerate(value):
+        if isinstance(coord, bool) or not isinstance(coord, (int, float)) or not math.isfinite(coord):
+            raise ValueError(f"{where}[{index}] must be a finite number")
+    x0, y0, x1, y1 = value
+    if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
+        raise ValueError(f"{where} must satisfy 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1")
+
+
 def native_region_rgb(crop, region):
     """Crop a normalized region from a delivered native RGB crop without resizing."""
     from PIL import Image
 
-    from .data.evidence import _region
-
     if not isinstance(crop, Image.Image) or crop.mode != "RGB" or not crop.width or not crop.height:
         raise ValueError("native region crop expects a nonempty PIL RGB image")
-    _region(region, "native region")
+    _validate_region(region, "native region")
     x0, y0, x1, y1 = region
     bbox = [math.floor(x0 * crop.width), math.floor(y0 * crop.height),
             math.ceil(x1 * crop.width), math.ceil(y1 * crop.height)]
