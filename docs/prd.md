@@ -49,11 +49,11 @@ A trained checkpoint, a working system and a scientific benefit are separate acc
 
 | Role | Identities with usable images | Usable images (masks present, recorded-use images removed) | Use |
 |---|---|---|---|
-| FIT | 91 (of 96 earlier FIT groups) | 8,868 | Training of the side estimator, learned gate and learned risk comparator; human training labels. |
-| TUNE | 48 (of 48 earlier TUNE groups) | 4,171 | Validation: model, threshold and operating-rule selection; human test labels for the side estimator. Exposed earlier through matcher-threshold selection. |
-| HOLDOUT | 172 (of 175 identities never assigned to FIT or TUNE) | 25,564 | Evaluation, scored once after every rule, model and threshold is frozen. |
+| FIT | 96 (in 96 earlier FIT groups) | 9,154 | Training of the side estimator, learned gate and learned risk comparator; human training labels. |
+| TUNE | 50 (in 48 earlier TUNE groups) | 4,199 | Validation: model, threshold and operating-rule selection; human test labels for the side estimator. Exposed earlier through matcher-threshold selection. |
+| HOLDOUT | 165 (in the 159 catalog groups never assigned to FIT or TUNE) | 25,250 | Evaluation, scored once after every rule, model and threshold is frozen. |
 
-Recorded-use images are the 1,157 images listed in the exposure registry preserved at `b9d46dd:configs/recorded_exposure.json`; they are excluded from every role. HOLDOUT identities appeared in earlier project inventories and MiewID-training overlap is UNKNOWN, so HOLDOUT results are a held-out development evaluation, not independent confirmation. No HOLDOUT image is used for labelling, training, selection or threshold setting before the frozen evaluation.
+An identity's role is that of its group in the frozen risk catalog (`outputs/m2/risk_preparation/catalog/catalog.json`): groups are connected components of identities that share an encounter, so co-photographed identities always share a role; groups without an assigned role are HOLDOUT. Recorded-use images are the 1,157 images listed in `configs/recorded_exposure.json`; they are excluded from every pair population. Human image-attribute labels on FIT and TUNE images may include recorded-use images, because prior exposure concerns identity decisions, not side or visibility attributes. HOLDOUT identities appeared in earlier project inventories and MiewID-training overlap is UNKNOWN, so HOLDOUT results are a held-out development evaluation, not independent confirmation. No HOLDOUT image is used for labelling, training, selection or threshold setting before the frozen evaluation.
 
 ## Decision metrics and operating points
 
