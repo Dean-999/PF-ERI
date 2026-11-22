@@ -1,9 +1,10 @@
-"""Prepare blinded image-attribute labelling sessions and collect their exported answers."""
+"""Prepare blinded labelling and audit sessions and collect their exported answers."""
 
 import argparse
 import json
 from pathlib import Path
 
+from pferi.data.identity_audit import collect_identity_audit, prepare_identity_audit
 from pferi.data.image_attributes import collect_image_attributes, prepare_image_attributes
 
 
@@ -17,6 +18,12 @@ def main(argv=None):
     image_collect.add_argument("folder", type=Path)
     image_collect.add_argument("--answers", type=Path, nargs="+", required=True)
     image_collect.add_argument("--output", type=Path, help="fresh directory inside folder/private")
+    audit_prepare = commands.add_parser("identity-audit-prepare", help="prepare the blinded identity-reference audit session; refuses to overwrite")
+    audit_prepare.add_argument("--output", type=Path, default=root / "local_data/annotations/identity_audit")
+    audit_collect = commands.add_parser("identity-audit-collect", help="validate exported identity-audit answers into a fresh audit record")
+    audit_collect.add_argument("folder", type=Path)
+    audit_collect.add_argument("--answers", type=Path, nargs="+", required=True)
+    audit_collect.add_argument("--output", type=Path, help="fresh directory inside folder/private")
     args = parser.parse_args(argv)
     if args.command == "image-attributes-prepare":
         receipt = prepare_image_attributes(args.output)
@@ -27,12 +34,25 @@ def main(argv=None):
                 for session in receipt["sessions"]
             ],
         }
-    else:
+    elif args.command == "image-attributes-collect":
         output = args.output or args.folder / "private/collected"
         labels = collect_image_attributes(args.folder, args.answers, output)
         result = {
             "folder": str(output), "answers": labels["answers"], "unanswered_items": len(labels["unanswered_item_ids"]),
             "intra_rater_retest": labels["intra_rater_retest"], "stop_rule": labels["stop_rule"],
+        }
+    elif args.command == "identity-audit-prepare":
+        receipt = prepare_identity_audit(args.output)
+        result = {
+            "folder": str(args.output.resolve()), "status": receipt["status"], "items": len(receipt["items"]),
+            "strata": receipt["strata"],
+        }
+    else:
+        output = args.output or args.folder / "private/collected"
+        audit = collect_identity_audit(args.folder, args.answers, output)
+        result = {
+            "folder": str(output), "answers": audit["answers"], "unanswered_items": len(audit["unanswered_item_ids"]),
+            "counts": audit["counts"],
         }
     print(json.dumps(result, indent=2))
     return 0
