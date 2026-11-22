@@ -354,6 +354,23 @@ def test_injected_background_on_same_trap_original_scores_appears_as_minus_b():
     assert shared["estimates"]["D_bg"] == pytest.approx(-background, abs=0.005)
 
 
+def test_corroborating_contrasts_use_main_pairs_by_identity_class_and_source():
+    images, pairs = {}, []
+    for index, (same, same_trap, stratum, shift) in enumerate([
+            (True, True, "snpa", 0.01), (True, False, "snpa", 0.05),
+            (False, False, "snpa", 0.04), (False, False, "CROSS_SOURCE", 0.07)]):
+        trap_b = f"t{index}" if same_trap else f"t{index}b"
+        images[f"c{index}_a"] = ("HOLDOUT", f"cA{index}", "snpa", f"t{index}", "L")
+        images[f"c{index}_b"] = ("HOLDOUT", f"cA{index}" if same else f"cB{index}", "snpa", trap_b, "L")
+        pairs.append(_pair("HOLDOUT", "SAME_IDENTITY" if same else "DIFFERENT_IDENTITY", f"c{index}_a", f"c{index}_b",
+                           score=0.3, foreground=0.3 + shift, stratum=stratum))
+    world = _world(images, pairs)
+    holdout = _holdout_document(world, [_holdout_pair(1, "c0_a", "c0_b", 0.3, 0.3)])
+    estimates = _decompose(world, replicates=2, holdout=holdout)["background"]["shared_background"]["estimates"]
+    assert estimates["same_identity_contrast"] == pytest.approx(0.01 - 0.05)
+    assert estimates["placebo_source_contrast"] == pytest.approx(0.04 - 0.07)
+
+
 @pytest.mark.parametrize(("d_bg", "interval", "status"), [
     (-0.02, [-0.03, -0.001], "ESTABLISHED"),
     (-0.02, [-0.03, 0.0], "NOT_ESTABLISHED"),

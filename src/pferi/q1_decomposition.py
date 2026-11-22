@@ -24,7 +24,7 @@ from pferi.p1_check import (
     pair_category, pigeonhole_weights, validate_labels, validate_targets, weighted_auc,
 )
 from pferi.pair_scoring import (
-    COUNTERFACTUAL_SCORES_SCHEMA, HOLDOUT_DIAGNOSTIC_SCHEMA, PLAN_SCHEMA, SCORES_SCHEMA, plan_sha256,
+    COUNTERFACTUAL_SCORES_SCHEMA, CROSS_SOURCE, HOLDOUT_DIAGNOSTIC_SCHEMA, PLAN_SCHEMA, SCORES_SCHEMA, plan_sha256,
 )
 from pferi.side_estimator import ADOPTED, PREDICTIONS_SCHEMA, SIDE_CLASSES, pair_probabilities
 
@@ -771,7 +771,30 @@ def _statistics(pairs: _Pairs, derived: _Derived, w: np.ndarray, matrix: np.ndar
                 contrast_w: np.ndarray) -> dict[str, Any]:
     trees = {name: _error_block(pairs, derived, w, name, same, matrix)[0] for name, same in ERROR_TYPES}
     trees[SHARED_BACKGROUND] = _contrast_estimates(pairs.contrast, contrast_w, derived.foreground_threshold)
+    trees[SHARED_BACKGROUND].update(_corroborating_contrasts(pairs, w))
     return trees
+
+
+def _corroborating_contrasts(pairs: _Pairs, w: np.ndarray) -> dict[str, float | None]:
+    """Descriptive checks of D_bg on main pairs (PRD "Shared-background contrast").
+
+    same_identity_contrast repeats the same-trap minus different-trap mean fill shift on same-identity pairs, an
+    independent group that also shares backgrounds. placebo_source_contrast compares different-trap,
+    different-identity pairs within one source against cross-source ones; neither shares a trap, so it should be near
+    zero if the fill artifact does not depend on the pair group.
+    """
+    shift = pairs.score_foreground - pairs.score
+    same_identity = pairs.same
+    contrasts: dict[str, float | None] = {
+        "same_identity_contrast": _difference(
+            _weighted_mean(shift[same_identity & pairs.same_trap], w[same_identity & pairs.same_trap]),
+            _weighted_mean(shift[same_identity & ~pairs.same_trap], w[same_identity & ~pairs.same_trap])),
+    }
+    cross = np.array([pairs.strata[int(code)] == CROSS_SOURCE for code in pairs.stratum], dtype=bool)
+    other = ~pairs.same & ~pairs.same_trap
+    contrasts["placebo_source_contrast"] = _difference(
+        _weighted_mean(shift[other & ~cross], w[other & ~cross]), _weighted_mean(shift[other & cross], w[other & cross]))
+    return contrasts
 
 
 def _weighted_mean(values: np.ndarray, w: np.ndarray) -> float | None:
@@ -1043,6 +1066,7 @@ def decompose_q1(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
         point_trees[name], details[name] = _error_block(pairs, derived, unit, name, same, point_matrix)
     point_trees[SHARED_BACKGROUND] = _contrast_estimates(
         pairs.contrast, np.ones(pairs.contrast.score.size), foreground_threshold)
+    point_trees[SHARED_BACKGROUND].update(_corroborating_contrasts(pairs, unit))
 
     statistics = _bootstrap(pairs, derived, targets, replicates=replicates, seed=seed, point=point_trees)
     shared = point_trees[SHARED_BACKGROUND]
