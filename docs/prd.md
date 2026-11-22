@@ -2,7 +2,7 @@
 
 This is the single project-wide PRD for PF-ERI. It owns the goal, scope, R1-R6 deliverables, definitions, data roles, decision metrics and the active protocol. Closed stages, their decisions and artifact references are recorded in the [canonical result record](results.md).
 
-**Status (2026-11-21).** No accepted evidence model, M+E+policy system, locked comparison or scientific benefit exists. The active phase is defined below. P1 closed SUPPORTED. All 41,774 expanded pairs and 4,000 same-trap diagnostic pairs are scored, with exact parity. The side and visibility estimator was adopted at stage S1. The Q1 protocol is frozen; the next step is the background-counterfactual extraction. Earlier development lines are closed or paused; their protocols, previous PRD text and code are preserved at commit `b9d46dd`, and their final reports in `outputs/archive/closed_stage_reports.json`.
+**Status (2026-11-22).** No accepted evidence model, M+E+policy system, locked comparison or scientific benefit exists. The active phase is defined below. P1 closed SUPPORTED. All 41,774 expanded pairs and 4,000 same-trap diagnostic pairs are scored, with exact parity. The side and visibility estimator was adopted at stage S1. Q1 closed COMPLETED on HOLDOUT. The next step is Q2, the gate comparison. Earlier development lines are closed or paused; their protocols, previous PRD text and code are preserved at commit `b9d46dd`, and their final reports in `outputs/archive/closed_stage_reports.json`.
 
 ## Goal
 
