@@ -695,11 +695,16 @@ def _load_completed_shard(plan_digest: str, plan: dict, folder: Path, index: int
     with np.load(features_path, allow_pickle=False) as archive:
         ids = [str(value) for value in archive["image_ids"]]
         miewid = np.asarray(archive["miewid"])
+        dino_cls = np.asarray(archive["dino_cls"])
+        dino_mean = np.asarray(archive["dino_mean"])
     if ids != record.get("feature_image_ids") or miewid.shape != (len(ids), FEATURE_DIMENSION) \
-            or miewid.dtype != np.dtype("float32"):
+            or miewid.dtype != np.dtype("float32") \
+            or any(array.shape != (len(ids), DINO_DIMENSION) or array.dtype != np.dtype("float32")
+                   for array in (dino_cls, dino_mean)):
         return None
-    return {"ids": ids, "miewid": miewid, "record_sha256": sha256_file(record_path),
-            "features_sha256": record["features_sha256"], "shard_index": index}
+    return {"ids": ids, "miewid": miewid, "dino_cls": dino_cls, "dino_mean": dino_mean,
+            "record_sha256": sha256_file(record_path), "features_sha256": record["features_sha256"],
+            "shard_index": index}
 
 
 def _mask_texts(plan: dict, image_ids: list[str]) -> dict:
@@ -862,6 +867,31 @@ def load_features(plan: dict, folder: Path) -> tuple[dict, list[dict], list[int]
             features[image] = loaded["miewid"][row]
         provenance.append({key: loaded[key] for key in ("shard_index", "record_sha256", "features_sha256")})
     return features, provenance, incomplete
+
+
+def load_image_feature_sets(plan: dict, folder: Path) -> dict:
+    """Map every planned image to its MiewID row and its DINOv2 row (CLS token, then mean patch token).
+
+    Every shard must be complete and verified, and no image may appear in two shards; otherwise nothing
+    is returned, so a partial feature set is never used silently.
+    """
+    folder = Path(folder)
+    sizes = {_read_json(path)["shard_size"] for path in folder.glob("shard_*.json")}
+    if len(sizes) != 1:
+        raise ValueError(f"features folder must hold shard records of exactly one size: {sorted(sizes)}")
+    shard_size = sizes.pop()
+    digest = plan_sha256(plan)
+    feature_sets = {"miewid": {}, "dino": {}}
+    for index in range(len(shard_plan(plan, shard_size))):
+        loaded = _load_completed_shard(digest, plan, folder, index, shard_size)
+        if loaded is None:
+            raise ValueError(f"shard {index} is incomplete or fails verification in {folder}")
+        for row, image in enumerate(loaded["ids"]):
+            if image in feature_sets["miewid"]:
+                raise ValueError(f"image {image} has features in more than one shard")
+            feature_sets["miewid"][image] = loaded["miewid"][row]
+            feature_sets["dino"][image] = np.concatenate((loaded["dino_cls"][row], loaded["dino_mean"][row]))
+    return feature_sets
 
 
 def _pair_cosine(first: np.ndarray, second: np.ndarray) -> float:
