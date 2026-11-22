@@ -51,8 +51,11 @@ def _target(index, image_a, image_b, identity_reference, score):
             "error_target": int(proposal != identity_reference), "score": score, "weight": 1}
 
 
-def _world(images, pairs, *, targets=DEFAULT_TARGETS, sharpness=None, adopted=True):
-    """Synthetic inputs in the real document formats. images: name -> (role, identity, source, trap, profile)."""
+def _world(images, pairs, *, targets=DEFAULT_TARGETS, sharpness=None, adopted=True, foreground_shift=0.0):
+    """Synthetic inputs in the real document formats. images: name -> (role, identity, source, trap, profile).
+
+    Two TUNE reference rows in the counterfactual scores fix T_fg = THRESHOLD + foreground_shift.
+    """
     all_images = {**DEFAULT_IMAGES, **images}
     plan_images = {name: {"role": role, "identity": identity, "source": source, "trap_id": trap, "path": f"{name}.jpg"}
                    for name, (role, identity, source, trap, _) in all_images.items()}
@@ -69,6 +72,12 @@ def _world(images, pairs, *, targets=DEFAULT_TARGETS, sharpness=None, adopted=Tr
                    "score_original": pair["score"], "score_foreground": pair["score_foreground"],
                    "score_background": pair["score_background"]} for entry, pair in zip(plan_pairs, pairs)],
     }
+    if not any(pair["role"] == "TUNE" for pair in pairs):
+        counterfactual_doc["pairs"] += [
+            {"pair_id": f"tune_reference_{index}", "role": "TUNE", "pair_class": "DIFFERENT_IDENTITY",
+             "score_original": original, "score_foreground": THRESHOLD + foreground_shift, "score_background": 0.5}
+            for index, original in enumerate((BELOW, ABOVE))
+        ]
     predictions_doc = {
         "schema_version": PREDICTIONS_SCHEMA, "adoption_status": ADOPTED if adopted else "NOT_ADOPTED",
         "predictions": [{"image_id": name, "side_probabilities": dict(zip(SIDE_CLASSES,
@@ -245,6 +254,47 @@ def test_margin_matched_net_reversal_is_near_zero_under_symmetric_noise():
 def test_margin_matched_net_reversal_is_positive_when_errors_are_pulled_to_the_correct_side():
     net = _net_reversal(*_symmetric_arrays(40000, seed=3, pulled=0.3))
     assert net > 0.1
+
+
+def _noise_world(n, *, same, shift, seed, same_trap_drop=0.0):
+    """HOLDOUT pairs scored around the threshold; fg = score + shift + noise, plus a drop for same-trap pairs."""
+    rng = np.random.default_rng(seed)
+    images, pairs = {}, []
+    for index in range(n):
+        same_trap = not same and index % 2 == 0
+        trap_a, trap_b = (f"t{index}", f"t{index}") if same_trap else (f"t{index}a", f"t{index}b")
+        identity_b = f"id{index}" if same else f"other{index}"
+        images[f"p{index}_a"] = ("HOLDOUT", f"id{index}", "snpa", trap_a, "L")
+        images[f"p{index}_b"] = ("HOLDOUT", identity_b, "snpa", trap_b, "L")
+        score = THRESHOLD + rng.uniform(-0.2, 0.2)
+        foreground = score + shift + rng.normal(0.0, 0.05) - (same_trap_drop if same_trap else 0.0)
+        pairs.append(_pair("HOLDOUT", "SAME_IDENTITY" if same else "DIFFERENT_IDENTITY",
+                           f"p{index}_a", f"p{index}_b", score=score, foreground=foreground))
+    return _world(images, pairs, foreground_shift=shift)
+
+
+def test_matched_threshold_follows_the_tune_reference_rows():
+    world = _noise_world(10, same=True, shift=0.2, seed=1)
+    threshold, fraction = q1.matched_threshold(world["counterfactual_doc"])
+    assert fraction == pytest.approx(0.5)
+    assert threshold == pytest.approx(THRESHOLD + 0.2)
+
+
+def test_uniform_fill_shift_creates_no_net_reversal_at_t_fg_but_does_at_the_original_threshold():
+    report = _decompose(_noise_world(3000, same=True, shift=0.2, seed=5), replicates=2)
+    estimates = report["error_types"]["FALSE_SPLIT"]["estimates"]
+    assert abs(estimates["reversal"]["POOLED"]["net"]) < 0.05
+    assert estimates["reversal_at_original_threshold"]["net"] > 0.3
+    assert abs(estimates["rank_shift"]["POOLED"]) < 0.05
+
+
+def test_positive_control_passes_only_when_same_trap_pairs_lose_more_similarity():
+    passing = _decompose(_noise_world(2000, same=False, shift=0.0, seed=7, same_trap_drop=0.1), replicates=200)
+    control = passing["background"]["positive_control"]
+    assert control["rank_shift_difference"] > 0
+    assert control["status"] == "PASS"
+    null = _decompose(_noise_world(2000, same=False, shift=0.0, seed=7), replicates=200)
+    assert null["background"]["positive_control"]["status"] == "FAIL"
 
 
 def test_margin_bins_are_left_closed_with_the_last_bin_open_above():

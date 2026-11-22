@@ -60,6 +60,11 @@ NOTES = (
     "Native sharpness UNKNOWN (null) values are excluded from the FIT threshold and from the P2 pairs.",
     "The transport check and the misclassification matrix use TUNE target pairs with a known human category. "
     "For role TUNE the matrix is estimated on the same pairs being analysed, which is a development reference.",
+    "Reversal uses the matched threshold T_fg (PRD amendment of 2026-11-22); reversal at the original threshold "
+    "is a sensitivity analysis. Reversal results describe dependence on pixels outside the mask; they describe "
+    "shared-site background only when the positive control passes.",
+    "Rank shift and the positive control use percentiles fixed at the point estimate; the bootstrap reweights "
+    "pairs but does not re-rank them.",
 )
 
 
@@ -219,6 +224,43 @@ def reversal_summary(bins: np.ndarray, error: np.ndarray, reversed_: np.ndarray,
     }
 
 
+def rank_shift_sums(bins: np.ndarray, error: np.ndarray, delta: np.ndarray, weights: np.ndarray) -> dict[str, float]:
+    """Errors' summed rank shift against the margin-matched expectation from correct pairs in the same bins.
+
+    Returns sums over covered bins (bins holding correct pairs of positive weight), so categories can be pooled.
+    """
+    member = bins >= 0
+    correct = member & ~error
+    errors_per_bin = _bin_sums(bins, member & error, weights)
+    error_delta = _bin_sums(bins, member & error, weights * delta)
+    correct_per_bin = _bin_sums(bins, correct, weights)
+    correct_delta = _bin_sums(bins, correct, weights * delta)
+    covered = correct_per_bin > 0
+    control = np.zeros(MARGIN_BINS)
+    np.divide(correct_delta, correct_per_bin, out=control, where=covered)
+    return {
+        "errors_covered": float(errors_per_bin[covered].sum()),
+        "error_delta": float(error_delta[covered].sum()),
+        "expected_delta": float(np.sum(errors_per_bin[covered] * control[covered])),
+    }
+
+
+def _rank_shift_net(sums: Mapping[str, float]) -> float | None:
+    return _ratio(sums["error_delta"] - sums["expected_delta"], sums["errors_covered"])
+
+
+def positive_control_difference(pairs: _Pairs, delta: np.ndarray, w: np.ndarray) -> float | None:
+    """Mean rank shift of same-trap minus different-trap DIFFERENT_IDENTITY pairs (PRD "Positive control")."""
+    different = ~pairs.same
+    same_trap = different & pairs.same_trap
+    other = different & ~pairs.same_trap
+    first = _ratio(float(np.sum(w[same_trap] * delta[same_trap])), float(w[same_trap].sum()))
+    second = _ratio(float(np.sum(w[other] * delta[other])), float(w[other].sum()))
+    if first is None or second is None:
+        return None
+    return first - second
+
+
 _POOLED_KEYS = ("errors", "errors_covered", "errors_uncovered", "reversed_covered", "expected_broken", "correct",
                 "broken")
 
@@ -295,6 +337,10 @@ class _Derived:
     error: np.ndarray
     reversed_: np.ndarray
     broken: np.ndarray
+    reversed_original: np.ndarray
+    broken_original: np.ndarray
+    rank_shift: np.ndarray
+    foreground_threshold: float
     background: np.ndarray
     bins: dict[tuple[bool, int], np.ndarray]
     edges: dict[tuple[bool, int], list[float] | None]
@@ -444,15 +490,44 @@ def _sharpness_threshold(plan: Mapping[str, Any], sharpness: Mapping[str, float 
     return float(np.quantile(measured, SHARPNESS_QUANTILE)), len(measured), len(values) - len(measured)
 
 
-def _derive(pairs: _Pairs) -> _Derived:
+def matched_threshold(counterfactual_doc: Mapping[str, Any]) -> tuple[float, float]:
+    """T_fg: the s_fg quantile of TUNE main pairs at the fraction of TUNE main pairs with s_orig below T.
+
+    Uses scores only, never identity labels, so the overall proposal rate under the fill equals the original one.
+    Returns (T_fg, that fraction).
+    """
+    tune = [pair for pair in counterfactual_doc["pairs"] if pair["role"] == TUNE_ROLE]
+    _require(tune, "the counterfactual scores hold no TUNE main pairs; T_fg is undefined")
+    original = np.array([pair["score_original"] for pair in tune], dtype=float)
+    foreground = np.array([pair["score_foreground"] for pair in tune], dtype=float)
+    fraction = float(np.mean(original < THRESHOLD))
+    return float(np.quantile(foreground, fraction)), fraction
+
+
+def _percentiles(values: np.ndarray) -> np.ndarray:
+    """Mid-rank percentiles in (0, 1); ties share their average rank."""
+    order = np.argsort(values, kind="mergesort")
+    ranks = np.empty(values.size, dtype=float)
+    ranks[order] = np.arange(1, values.size + 1)
+    unique, inverse = np.unique(values, return_inverse=True)
+    sums = np.bincount(inverse, weights=ranks)
+    counts = np.bincount(inverse)
+    return (sums / counts)[inverse] / values.size
+
+
+def _flips(pairs: _Pairs, error: np.ndarray, threshold: float) -> tuple[np.ndarray, np.ndarray]:
+    correct_side = np.where(pairs.same, pairs.score_foreground >= threshold, pairs.score_foreground < threshold)
+    return error & correct_side, ~error & ~correct_side
+
+
+def _derive(pairs: _Pairs, foreground_threshold: float) -> _Derived:
     below = pairs.score < THRESHOLD
     error = np.where(pairs.same, below, ~below)
-    correct_side_foreground = np.where(pairs.same, pairs.score_foreground >= THRESHOLD,
-                                       pairs.score_foreground < THRESHOLD)
-    reversed_ = error & correct_side_foreground
-    broken = ~error & ~correct_side_foreground
+    reversed_, broken = _flips(pairs, error, foreground_threshold)
+    reversed_original, broken_original = _flips(pairs, error, THRESHOLD)
     # A shared trap can only pull two images together, so the trap criterion applies to false merges only.
     background = reversed_ | (~pairs.same & pairs.same_trap)
+    rank_shift = _percentiles(pairs.score) - _percentiles(pairs.score_foreground)
     distance = np.abs(pairs.score - THRESHOLD)
     bins: dict[tuple[bool, int], np.ndarray] = {}
     edges: dict[tuple[bool, int], list[float] | None] = {}
@@ -460,7 +535,9 @@ def _derive(pairs: _Pairs) -> _Derived:
         for index in range(len(CATEGORIES)):
             members = (pairs.same == same) & (pairs.category == index)
             bins[(same, index)], edges[(same, index)] = margin_bins(distance, error, members)
-    return _Derived(error=error, reversed_=reversed_, broken=broken, background=background, bins=bins, edges=edges)
+    return _Derived(error=error, reversed_=reversed_, broken=broken, reversed_original=reversed_original,
+                    broken_original=broken_original, rank_shift=rank_shift, foreground_threshold=foreground_threshold,
+                    background=background, bins=bins, edges=edges)
 
 
 # Statistics. Each function takes weights w; the point estimate uses unit weights.
@@ -555,6 +632,14 @@ def _error_block(pairs: _Pairs, derived: _Derived, w: np.ndarray, name: str, sam
         label: {"raw": _ratio(summary["reversed_covered"], summary["errors_covered"]), "net": _net_reversal(summary)}
         for label, summary in {**summaries, POOLED: pooled}.items()
     }
+    original_summaries = [
+        reversal_summary(derived.bins[(same, k)], derived.error, derived.reversed_original, derived.broken_original, w)
+        for k in range(len(CATEGORIES))
+    ]
+    original_pooled = _pool(original_summaries)
+    shift_sums = [rank_shift_sums(derived.bins[(same, k)], derived.error, derived.rank_shift, w)
+                  for k in range(len(CATEGORIES))]
+    shift_pooled = {key: sum(item[key] for item in shift_sums) for key in shift_sums[0]}
 
     correction = _correction(pairs, cls, err, w, matrix)
 
@@ -594,6 +679,14 @@ def _error_block(pairs: _Pairs, derived: _Derived, w: np.ndarray, name: str, sam
         },
         "decomposition_fractions": {key: _ratio(value, e_total) for key, value in decomposition_counts.items()},
         "reversal": reversal_tree,
+        "reversal_at_original_threshold": {
+            "raw": _ratio(original_pooled["reversed_covered"], original_pooled["errors_covered"]),
+            "net": _net_reversal(original_pooled),
+        },
+        "rank_shift": {
+            **{label: _rank_shift_net(sums) for label, sums in zip(CATEGORIES, shift_sums)},
+            POOLED: _rank_shift_net(shift_pooled),
+        },
         "misclassification_corrected": {
             "attributable_fraction": correction["attributable_fraction"],
             "rates": correction["corrected_rates"],
@@ -635,8 +728,35 @@ def _error_block(pairs: _Pairs, derived: _Derived, w: np.ndarray, name: str, sam
     return tree, details
 
 
+POSITIVE_CONTROL = "POSITIVE_CONTROL"
+
+
 def _statistics(pairs: _Pairs, derived: _Derived, w: np.ndarray, matrix: np.ndarray | None) -> dict[str, Any]:
-    return {name: _error_block(pairs, derived, w, name, same, matrix)[0] for name, same in ERROR_TYPES}
+    trees = {name: _error_block(pairs, derived, w, name, same, matrix)[0] for name, same in ERROR_TYPES}
+    trees[POSITIVE_CONTROL] = {"rank_shift_difference": positive_control_difference(pairs, derived.rank_shift, w)}
+    return trees
+
+
+def _positive_control_report(pairs: _Pairs, derived: _Derived, interval: list[float] | None) -> dict[str, Any]:
+    different = ~pairs.same
+    report: dict[str, Any] = {}
+    for label, mask in (("same_trap", different & pairs.same_trap), ("different_trap", different & ~pairs.same_trap)):
+        report[label] = {
+            "pairs": int(mask.sum()),
+            "mean_rank_shift": float(derived.rank_shift[mask].mean()) if mask.any() else None,
+            "merge_rate_original": _ratio(float((mask & (pairs.score >= THRESHOLD)).sum()), float(mask.sum())),
+            "merge_rate_foreground_at_t_fg": _ratio(
+                float((mask & (pairs.score_foreground >= derived.foreground_threshold)).sum()), float(mask.sum())),
+        }
+    difference = positive_control_difference(pairs, derived.rank_shift, np.ones(pairs.same.size))
+    return {
+        **report,
+        "rank_shift_difference": difference,
+        "interval_95": interval,
+        "status": "UNDEFINED" if interval is None else ("PASS" if interval[0] > 0 else "FAIL"),
+        "rule": "PASS when the 95% bootstrap interval of the same-trap minus different-trap mean rank shift lies "
+                "above zero",
+    }
 
 
 def _leaves(tree: Mapping[str, Any], prefix: tuple[str, ...] = ()) -> Iterator[tuple[str, float | None]]:
@@ -845,14 +965,19 @@ def decompose_q1(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
              "a human category has no TUNE target pair; the misclassification matrix is undefined")
     _checked_matrix(point_matrix)
 
-    derived = _derive(pairs)
+    foreground_threshold, tune_fraction_below = matched_threshold(counterfactual_doc)
+    derived = _derive(pairs, foreground_threshold)
     unit = np.ones(pairs.same.size)
     point_trees: dict[str, Any] = {}
     details: dict[str, Any] = {}
     for name, same in ERROR_TYPES:
         point_trees[name], details[name] = _error_block(pairs, derived, unit, name, same, point_matrix)
+    point_trees[POSITIVE_CONTROL] = {
+        "rank_shift_difference": positive_control_difference(pairs, derived.rank_shift, unit)}
 
     statistics = _bootstrap(pairs, derived, targets, replicates=replicates, seed=seed, point=point_trees)
+    positive_control = _positive_control_report(
+        pairs, derived, statistics[f"{POSITIVE_CONTROL}/rank_shift_difference"]["interval_95"])
     config = _config(seed, replicates)
     return {
         "schema_version": REPORT_SCHEMA,
@@ -880,6 +1005,13 @@ def decompose_q1(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
         },
         "misclassification": _misclassification_report(targets, point_matrix),
         "background": {
+            "matched_threshold": {"t_fg": foreground_threshold, "tune_fraction_below_t": tune_fraction_below,
+                                  "original_threshold": THRESHOLD},
+            "mean_foreground_shift": {
+                label: float(np.mean((pairs.score_foreground - pairs.score)[mask]))
+                for label, mask in ((SAME_IDENTITY, pairs.same), (DIFFERENT_IDENTITY, ~pairs.same)) if mask.any()
+            },
+            "positive_control": positive_control,
             "trap_criterion": _trap_criterion(pairs, derived),
             "background_only": _background_only(pairs, derived),
         },
