@@ -589,12 +589,10 @@ def dinov2_summary_features(backbone, crops: list) -> tuple[np.ndarray, np.ndarr
 def _decode_crop(image_file: Path, planned_sha256: str, mask_text: str) -> tuple[Image.Image, dict, np.ndarray]:
     """Native mask-box RGB crop and the mask support over the same box, bound to the planned source bytes.
 
-    Failures are typed by stage.
+    Failures of the image itself are typed by stage. An unreadable source file is an environment fault, not a
+    property of the image, so its OSError propagates and stops the shard before a completion record exists.
     """
-    try:
-        raw = image_file.read_bytes()
-    except OSError as error:
-        raise _CropFailure("source_read", str(error)) from error
+    raw = image_file.read_bytes()
     source_sha256 = hashlib.sha256(raw).hexdigest()
     if source_sha256 != planned_sha256:
         raise _CropFailure("source_integrity", "source image differs from its planned sha256")

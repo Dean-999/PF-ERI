@@ -633,6 +633,20 @@ def test_crashed_counterfactual_shard_leaves_no_completion_record(tmp_path):
     assert not (folder / "counterfactual_0.npz").exists()
 
 
+def test_missing_source_image_stops_extraction_without_a_completion_record(tmp_path):
+    world = _make_world(tmp_path / "world")
+    plan = _build(world)
+    missing = plan["extraction_order"][3]
+    (world["image_root"] / plan["images"][missing]["path"]).unlink()
+    with pytest.raises(FileNotFoundError):
+        _extract_counterfactual(plan, tmp_path / "counterfactual")
+    assert not (tmp_path / "counterfactual" / "counterfactual_0.json").exists()
+    with pytest.raises(FileNotFoundError):
+        ps.extract_shards(plan, tmp_path / "original", miewid_fn=_fake_miewid, dino_fn=_fake_dino,
+                          model_provenance={})
+    assert not (tmp_path / "original" / "shard_0.json").exists()
+
+
 def test_counterfactual_shard_past_its_deadline_raises_and_leaves_no_record(tmp_path):
     plan = _build(_make_world(tmp_path / "world"))
     folder = tmp_path / "counterfactual"
