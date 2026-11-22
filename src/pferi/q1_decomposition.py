@@ -23,13 +23,15 @@ from pferi.p1_check import (
     DEFAULT_REPLICATES, DEFAULT_SEED, INTERVAL_PERCENTILES, LIMITED, OPPOSITE_FLANK, SAME_FLANK, UNKNOWN,
     pair_category, pigeonhole_weights, validate_labels, validate_targets, weighted_auc,
 )
-from pferi.pair_scoring import COUNTERFACTUAL_SCORES_SCHEMA, PLAN_SCHEMA, SCORES_SCHEMA, plan_sha256
+from pferi.pair_scoring import (
+    COUNTERFACTUAL_SCORES_SCHEMA, HOLDOUT_DIAGNOSTIC_SCHEMA, PLAN_SCHEMA, SCORES_SCHEMA, plan_sha256,
+)
 from pferi.side_estimator import ADOPTED, PREDICTIONS_SCHEMA, SIDE_CLASSES, pair_probabilities
 
 
 THRESHOLD = 0.22459454708274787
-REPORT_SCHEMA = "pferi.q1_decomposition_report.1"
-METHOD_VERSION = "pferi.q1_decomposition_method.1"
+REPORT_SCHEMA = "pferi.q1_decomposition_report.2"
+METHOD_VERSION = "pferi.q1_decomposition_method.2"
 ROLES = ("FIT", "TUNE", "HOLDOUT")
 CATEGORIES = (SAME_FLANK, OPPOSITE_FLANK, LIMITED)
 SAME_INDEX = 0
@@ -48,23 +50,38 @@ NEGATIVE_TOLERANCE = 1e-9
 PREDICTION_SUM_TOLERANCE = 1e-6
 FIT_ROLE = "FIT"
 TUNE_ROLE = "TUNE"
+HOLDOUT_ROLE = "HOLDOUT"
+SHARED_BACKGROUND = "SHARED_BACKGROUND"
+SHARED_BACKGROUND_RULE = (
+    "ESTABLISHED when the 95% two-way pigeonhole interval of D_bg lies below zero; UNDEFINED when a group is "
+    "empty; otherwise NOT_ESTABLISHED. The merge-rate contrast is descriptive only. Diagnostic pairs that are also "
+    "main pairs enter the contrast once."
+)
+REVERSAL_STATUS = {
+    "status": "DESCRIPTIVE_ONLY",
+    "reason": "Errors are selected on a noisy score, so a second measurement regresses them toward the correct "
+              "side; these numbers carry no evidential weight and do not enter the decomposition.",
+}
 NOTES = (
-    "Pairs are main pairs of the selected role only; diagnostic same-trap pairs are excluded.",
+    "Pairs are the main pairs of the selected role. Same-trap diagnostic pairs enter only the shared-background "
+    "contrast.",
     "Raw reversal rate = reversed errors / errors in covered bins; net = (reversed - expected broken) / the same "
     "errors. Raw broken rate = broken correct pairs / all correct pairs of the class and category. Covered bins "
     "are those holding a correct pair of positive weight.",
-    "The bootstrap reports every ratio in each error type's estimates tree, which also includes the corrected "
-    "category rates; the protocol asks for the corrected attributable fraction.",
+    "The bootstrap reports every ratio in each error type's estimates tree and in the shared-background contrast; "
+    "the protocol asks for the corrected attributable fraction.",
     "Background-only similarity, the trap criterion, the P2 sharpness check and the misclassification transport "
-    "check are point estimates; the protocol's uncertainty list does not include them.",
+    "check are point estimates.",
     "Native sharpness UNKNOWN (null) values are excluded from the FIT threshold and from the P2 pairs.",
     "The transport check and the misclassification matrix use TUNE target pairs with a known human category. "
     "For role TUNE the matrix is estimated on the same pairs being analysed, which is a development reference.",
     "Reversal uses the matched threshold T_fg (PRD amendment of 2026-11-22); reversal at the original threshold "
-    "is a sensitivity analysis. Reversal results describe dependence on pixels outside the mask; they describe "
-    "shared-site background only when the positive control passes.",
-    "Rank shift and the positive control use percentiles fixed at the point estimate; the bootstrap reweights "
-    "pairs but does not re-rank them.",
+    "is a sensitivity analysis. Both are descriptive only and regress toward the correct side; they enter neither "
+    "the decomposition nor the background status.",
+    "The background flag is a false merge in a same-trap pair. A reversed score does not set it.",
+    "The shared-background contrast compares same-trap and different-trap different-identity pairs with the same "
+    "fill, so an artifact of the fill that shifts both groups equally cancels. Its bootstrap draws one identity "
+    "sample that weights the main pairs and the contrast pairs together.",
 )
 
 
@@ -224,43 +241,6 @@ def reversal_summary(bins: np.ndarray, error: np.ndarray, reversed_: np.ndarray,
     }
 
 
-def rank_shift_sums(bins: np.ndarray, error: np.ndarray, delta: np.ndarray, weights: np.ndarray) -> dict[str, float]:
-    """Errors' summed rank shift against the margin-matched expectation from correct pairs in the same bins.
-
-    Returns sums over covered bins (bins holding correct pairs of positive weight), so categories can be pooled.
-    """
-    member = bins >= 0
-    correct = member & ~error
-    errors_per_bin = _bin_sums(bins, member & error, weights)
-    error_delta = _bin_sums(bins, member & error, weights * delta)
-    correct_per_bin = _bin_sums(bins, correct, weights)
-    correct_delta = _bin_sums(bins, correct, weights * delta)
-    covered = correct_per_bin > 0
-    control = np.zeros(MARGIN_BINS)
-    np.divide(correct_delta, correct_per_bin, out=control, where=covered)
-    return {
-        "errors_covered": float(errors_per_bin[covered].sum()),
-        "error_delta": float(error_delta[covered].sum()),
-        "expected_delta": float(np.sum(errors_per_bin[covered] * control[covered])),
-    }
-
-
-def _rank_shift_net(sums: Mapping[str, float]) -> float | None:
-    return _ratio(sums["error_delta"] - sums["expected_delta"], sums["errors_covered"])
-
-
-def positive_control_difference(pairs: _Pairs, delta: np.ndarray, w: np.ndarray) -> float | None:
-    """Mean rank shift of same-trap minus different-trap DIFFERENT_IDENTITY pairs (PRD "Positive control")."""
-    different = ~pairs.same
-    same_trap = different & pairs.same_trap
-    other = different & ~pairs.same_trap
-    first = _ratio(float(np.sum(w[same_trap] * delta[same_trap])), float(w[same_trap].sum()))
-    second = _ratio(float(np.sum(w[other] * delta[other])), float(w[other].sum()))
-    if first is None or second is None:
-        return None
-    return first - second
-
-
 _POOLED_KEYS = ("errors", "errors_covered", "errors_uncovered", "reversed_covered", "expected_broken", "correct",
                 "broken")
 
@@ -297,8 +277,25 @@ def _summary_details(summary: Mapping[str, Any]) -> dict[str, Any]:
 # Pair and target data.
 
 @dataclass(frozen=True)
+class _Contrast:
+    """Shared-background contrast pairs: the role's different-identity main pairs and its same-trap diagnostic pairs.
+
+    A diagnostic pair is same-trap by construction, so it always joins the same-trap group. overlap counts the
+    diagnostic pairs whose image pair also occurs among the main different-identity pairs; they are kept, not merged.
+    """
+
+    same_trap: np.ndarray
+    diagnostic: np.ndarray
+    score: np.ndarray
+    score_foreground: np.ndarray
+    index_a: np.ndarray
+    index_b: np.ndarray
+    overlap: int
+
+
+@dataclass(frozen=True)
 class _Pairs:
-    """Analysed main pairs of one role, in plan order."""
+    """Analysed main pairs of one role, in plan order, and the shared-background contrast pairs."""
 
     same: np.ndarray
     stratum: np.ndarray
@@ -313,6 +310,7 @@ class _Pairs:
     index_b: np.ndarray
     identity_count: int
     weaker_sharpness: np.ndarray
+    contrast: _Contrast
 
 
 @dataclass(frozen=True)
@@ -339,7 +337,6 @@ class _Derived:
     broken: np.ndarray
     reversed_original: np.ndarray
     broken_original: np.ndarray
-    rank_shift: np.ndarray
     foreground_threshold: float
     background: np.ndarray
     bins: dict[tuple[bool, int], np.ndarray]
@@ -397,9 +394,49 @@ def _check_provenance(plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
         _require(document.get("plan_sha256") == digest, f"{label} were not produced from this plan")
 
 
+def _same_trap(images: Mapping[str, Any], image_a: str, image_b: str) -> bool:
+    return bool(images[image_a]["trap_id"]) and images[image_a]["trap_id"] == images[image_b]["trap_id"]
+
+
+def _diagnostic_rows(plan: Mapping[str, Any], role: str, counterfactual_doc: Mapping[str, Any],
+                     holdout_diagnostic_doc: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """The role's same-trap diagnostic pairs with their scores, used only by the shared-background contrast.
+
+    FIT and TUNE take scores from the counterfactual scores and image IDs from the plan, matched by pair_id.
+    HOLDOUT is not in the plan, so its scores and image IDs come from holdout_diagnostic_doc, which only HOLDOUT
+    accepts.
+    """
+    if role == HOLDOUT_ROLE:
+        _require(holdout_diagnostic_doc is not None,
+                 "role HOLDOUT requires holdout_diagnostic_doc; the shared-background contrast needs its pairs")
+        _require(holdout_diagnostic_doc.get("schema_version") == HOLDOUT_DIAGNOSTIC_SCHEMA,
+                 f"holdout diagnostic schema must be {HOLDOUT_DIAGNOSTIC_SCHEMA!r}")
+        _require(holdout_diagnostic_doc.get("plan_sha256") == plan_sha256(dict(plan)),
+                 "holdout diagnostic scores were not produced from this plan")
+        return [{"pair_id": pair["pair_id"], "image_a": pair["image_a"], "image_b": pair["image_b"],
+                 "score_original": pair["score_original"], "score_foreground": pair["score_foreground"]}
+                for pair in holdout_diagnostic_doc["pairs"]]
+    _require(holdout_diagnostic_doc is None,
+             f"holdout_diagnostic_doc is accepted only for role HOLDOUT, not {role}")
+    scored = {pair["pair_id"]: pair for pair in counterfactual_doc["diagnostic_pairs"]}
+    rows = []
+    for pair in plan["diagnostic_pairs"]:
+        if pair["role"] != role:
+            continue
+        pair_id = pair["pair_id"]
+        _require(pair_id in scored, f"diagnostic pair {pair_id!r} lacks counterfactual scores")
+        original = scored[pair_id]
+        _require(original["role"] == pair["role"] and original["pair_class"] == pair["pair_class"],
+                 f"diagnostic pair {pair_id!r}: counterfactual role or class differs from the plan")
+        rows.append({"pair_id": pair_id, "image_a": pair["image_a"], "image_b": pair["image_b"],
+                     "score_original": original["score_original"],
+                     "score_foreground": original["score_foreground"]})
+    return rows
+
+
 def _build_pairs(plan: Mapping[str, Any], role: str, scores_doc: Mapping[str, Any],
-                 counterfactual_doc: Mapping[str, Any], predictions: Mapping[str, tuple[np.ndarray, float]],
-                 sharpness: Mapping[str, float | None]) -> _Pairs:
+                 counterfactual_doc: Mapping[str, Any], diagnostics: Sequence[Mapping[str, Any]],
+                 predictions: Mapping[str, tuple[np.ndarray, float]], sharpness: Mapping[str, float | None]) -> _Pairs:
     images = plan["images"]
     scored = {pair["pair_id"]: pair for pair in scores_doc["pairs"]}
     counterfactual = {pair["pair_id"]: pair for pair in counterfactual_doc["pairs"]}
@@ -423,10 +460,30 @@ def _build_pairs(plan: Mapping[str, Any], role: str, scores_doc: Mapping[str, An
 
     image_a = [pair["image_a"] for pair in main]
     image_b = [pair["image_b"] for pair in main]
-    identity_code = _codes([images[image]["identity"] for image in image_a + image_b])
+    main_different = [pair for pair in main if pair["pair_class"] == DIFFERENT_IDENTITY]
+    main_keys = {tuple(sorted((pair["image_a"], pair["image_b"]))) for pair in main_different}
+    overlap = sum(tuple(sorted((row["image_a"], row["image_b"]))) in main_keys for row in diagnostics)
+    # A diagnostic pair that is also a main pair enters the contrast once.
+    diagnostics = [row for row in diagnostics if tuple(sorted((row["image_a"], row["image_b"]))) not in main_keys]
+    contrast_a = [pair["image_a"] for pair in main_different] + [row["image_a"] for row in diagnostics]
+    contrast_b = [pair["image_b"] for pair in main_different] + [row["image_b"] for row in diagnostics]
+    _require(all(_same_trap(images, row["image_a"], row["image_b"]) for row in diagnostics),
+             "a same-trap diagnostic pair has images without one shared trap_id")
+    identity_code = _codes([images[image]["identity"] for image in image_a + image_b + contrast_a + contrast_b])
     strata = tuple(sorted({pair["stratum"] for pair in main}))
     stratum_code = {name: index for index, name in enumerate(strata)}
     probability = _probabilities(image_a, image_b, predictions)
+    contrast = _Contrast(
+        same_trap=np.array([_same_trap(images, a, b) for a, b in zip(contrast_a, contrast_b)], dtype=bool),
+        diagnostic=np.array([False] * len(main_different) + [True] * len(diagnostics), dtype=bool),
+        score=np.array([scored[pair["pair_id"]]["score"] for pair in main_different]
+                       + [row["score_original"] for row in diagnostics], dtype=float),
+        score_foreground=np.array([counterfactual[pair["pair_id"]]["score_foreground"] for pair in main_different]
+                                  + [row["score_foreground"] for row in diagnostics], dtype=float),
+        index_a=np.array([identity_code[images[a]["identity"]] for a in contrast_a], dtype=np.intp),
+        index_b=np.array([identity_code[images[b]["identity"]] for b in contrast_b], dtype=np.intp),
+        overlap=overlap,
+    )
     return _Pairs(
         same=np.array([pair["pair_class"] == SAME_IDENTITY for pair in main], dtype=bool),
         stratum=np.array([stratum_code[pair["stratum"]] for pair in main], dtype=np.intp),
@@ -436,13 +493,13 @@ def _build_pairs(plan: Mapping[str, Any], role: str, scores_doc: Mapping[str, An
         score=np.array([scored[pair["pair_id"]]["score"] for pair in main], dtype=float),
         score_foreground=np.array([counterfactual[pair["pair_id"]]["score_foreground"] for pair in main], dtype=float),
         score_background=np.array([counterfactual[pair["pair_id"]]["score_background"] for pair in main], dtype=float),
-        same_trap=np.array([bool(images[a]["trap_id"]) and images[a]["trap_id"] == images[b]["trap_id"]
-                            for a, b in zip(image_a, image_b)], dtype=bool),
+        same_trap=np.array([_same_trap(images, a, b) for a, b in zip(image_a, image_b)], dtype=bool),
         index_a=np.array([identity_code[images[a]["identity"]] for a in image_a], dtype=np.intp),
         index_b=np.array([identity_code[images[b]["identity"]] for b in image_b], dtype=np.intp),
         identity_count=len(identity_code),
         weaker_sharpness=np.array([_weaker_sharpness(sharpness, a, b) for a, b in zip(image_a, image_b)],
                                   dtype=float),
+        contrast=contrast,
     )
 
 
@@ -504,17 +561,6 @@ def matched_threshold(counterfactual_doc: Mapping[str, Any]) -> tuple[float, flo
     return float(np.quantile(foreground, fraction)), fraction
 
 
-def _percentiles(values: np.ndarray) -> np.ndarray:
-    """Mid-rank percentiles in (0, 1); ties share their average rank."""
-    order = np.argsort(values, kind="mergesort")
-    ranks = np.empty(values.size, dtype=float)
-    ranks[order] = np.arange(1, values.size + 1)
-    unique, inverse = np.unique(values, return_inverse=True)
-    sums = np.bincount(inverse, weights=ranks)
-    counts = np.bincount(inverse)
-    return (sums / counts)[inverse] / values.size
-
-
 def _flips(pairs: _Pairs, error: np.ndarray, threshold: float) -> tuple[np.ndarray, np.ndarray]:
     correct_side = np.where(pairs.same, pairs.score_foreground >= threshold, pairs.score_foreground < threshold)
     return error & correct_side, ~error & ~correct_side
@@ -525,9 +571,8 @@ def _derive(pairs: _Pairs, foreground_threshold: float) -> _Derived:
     error = np.where(pairs.same, below, ~below)
     reversed_, broken = _flips(pairs, error, foreground_threshold)
     reversed_original, broken_original = _flips(pairs, error, THRESHOLD)
-    # A shared trap can only pull two images together, so the trap criterion applies to false merges only.
-    background = reversed_ | (~pairs.same & pairs.same_trap)
-    rank_shift = _percentiles(pairs.score) - _percentiles(pairs.score_foreground)
+    # A shared trap can only pull two images together, so background is a false merge in a same-trap pair.
+    background = error & ~pairs.same & pairs.same_trap
     distance = np.abs(pairs.score - THRESHOLD)
     bins: dict[tuple[bool, int], np.ndarray] = {}
     edges: dict[tuple[bool, int], list[float] | None] = {}
@@ -536,7 +581,7 @@ def _derive(pairs: _Pairs, foreground_threshold: float) -> _Derived:
             members = (pairs.same == same) & (pairs.category == index)
             bins[(same, index)], edges[(same, index)] = margin_bins(distance, error, members)
     return _Derived(error=error, reversed_=reversed_, broken=broken, reversed_original=reversed_original,
-                    broken_original=broken_original, rank_shift=rank_shift, foreground_threshold=foreground_threshold,
+                    broken_original=broken_original, foreground_threshold=foreground_threshold,
                     background=background, bins=bins, edges=edges)
 
 
@@ -637,9 +682,6 @@ def _error_block(pairs: _Pairs, derived: _Derived, w: np.ndarray, name: str, sam
         for k in range(len(CATEGORIES))
     ]
     original_pooled = _pool(original_summaries)
-    shift_sums = [rank_shift_sums(derived.bins[(same, k)], derived.error, derived.rank_shift, w)
-                  for k in range(len(CATEGORIES))]
-    shift_pooled = {key: sum(item[key] for item in shift_sums) for key in shift_sums[0]}
 
     correction = _correction(pairs, cls, err, w, matrix)
 
@@ -683,10 +725,6 @@ def _error_block(pairs: _Pairs, derived: _Derived, w: np.ndarray, name: str, sam
             "raw": _ratio(original_pooled["reversed_covered"], original_pooled["errors_covered"]),
             "net": _net_reversal(original_pooled),
         },
-        "rank_shift": {
-            **{label: _rank_shift_net(sums) for label, sums in zip(CATEGORIES, shift_sums)},
-            POOLED: _rank_shift_net(shift_pooled),
-        },
         "misclassification_corrected": {
             "attributable_fraction": correction["attributable_fraction"],
             "rates": correction["corrected_rates"],
@@ -723,40 +761,66 @@ def _error_block(pairs: _Pairs, derived: _Derived, w: np.ndarray, name: str, sam
             },
             "pooled": _summary_details(pooled),
         },
+        "reversal_status": REVERSAL_STATUS,
         "misclassification_correction": correction,
     }
     return tree, details
 
 
-POSITIVE_CONTROL = "POSITIVE_CONTROL"
-
-
-def _statistics(pairs: _Pairs, derived: _Derived, w: np.ndarray, matrix: np.ndarray | None) -> dict[str, Any]:
+def _statistics(pairs: _Pairs, derived: _Derived, w: np.ndarray, matrix: np.ndarray | None,
+                contrast_w: np.ndarray) -> dict[str, Any]:
     trees = {name: _error_block(pairs, derived, w, name, same, matrix)[0] for name, same in ERROR_TYPES}
-    trees[POSITIVE_CONTROL] = {"rank_shift_difference": positive_control_difference(pairs, derived.rank_shift, w)}
+    trees[SHARED_BACKGROUND] = _contrast_estimates(pairs.contrast, contrast_w, derived.foreground_threshold)
     return trees
 
 
-def _positive_control_report(pairs: _Pairs, derived: _Derived, interval: list[float] | None) -> dict[str, Any]:
-    different = ~pairs.same
-    report: dict[str, Any] = {}
-    for label, mask in (("same_trap", different & pairs.same_trap), ("different_trap", different & ~pairs.same_trap)):
-        report[label] = {
-            "pairs": int(mask.sum()),
-            "mean_rank_shift": float(derived.rank_shift[mask].mean()) if mask.any() else None,
-            "merge_rate_original": _ratio(float((mask & (pairs.score >= THRESHOLD)).sum()), float(mask.sum())),
-            "merge_rate_foreground_at_t_fg": _ratio(
-                float((mask & (pairs.score_foreground >= derived.foreground_threshold)).sum()), float(mask.sum())),
+def _weighted_mean(values: np.ndarray, w: np.ndarray) -> float | None:
+    return _ratio(float(np.sum(w * values)), float(w.sum()))
+
+
+def _difference(first: float | None, second: float | None) -> float | None:
+    return None if first is None or second is None else first - second
+
+
+def _contrast_estimates(contrast: _Contrast, w: np.ndarray, foreground_threshold: float) -> dict[str, Any]:
+    """Shared-background contrast under one weight per contrast pair (unit weights at the point estimate).
+
+    Merge rates before the fill use the original threshold and after it T_fg. D_bg is the mean shift of the
+    same-trap group minus that of the different-trap group; merge_rate_contrast is the same difference for the
+    change in merge rate.
+    """
+    merged_before = (contrast.score >= THRESHOLD).astype(float)
+    merged_after = (contrast.score_foreground >= foreground_threshold).astype(float)
+    shift = contrast.score_foreground - contrast.score
+    groups: dict[str, Any] = {}
+    for label, mask in (("same_trap", contrast.same_trap), ("different_trap", ~contrast.same_trap)):
+        weight = w[mask]
+        before = _weighted_mean(merged_before[mask], weight)
+        after = _weighted_mean(merged_after[mask], weight)
+        groups[label] = {
+            "mean_score_original": _weighted_mean(contrast.score[mask], weight),
+            "mean_score_foreground": _weighted_mean(contrast.score_foreground[mask], weight),
+            "mean_shift": _weighted_mean(shift[mask], weight),
+            "merge_rate_original": before,
+            "merge_rate_foreground": after,
+            "merge_rate_change": _difference(after, before),
         }
-    difference = positive_control_difference(pairs, derived.rank_shift, np.ones(pairs.same.size))
+    same, different = groups["same_trap"], groups["different_trap"]
     return {
-        **report,
-        "rank_shift_difference": difference,
-        "interval_95": interval,
-        "status": "UNDEFINED" if interval is None else ("PASS" if interval[0] > 0 else "FAIL"),
-        "rule": "PASS when the 95% bootstrap interval of the same-trap minus different-trap mean rank shift lies "
-                "above zero",
+        "groups": groups,
+        "D_bg": _difference(same["mean_shift"], different["mean_shift"]),
+        "merge_rate_contrast": _difference(same["merge_rate_change"], different["merge_rate_change"]),
     }
+
+
+def _shared_background_status(d_bg: float | None, d_bg_interval: list[float] | None) -> str:
+    """ESTABLISHED when the D_bg interval lies below zero. The merge-rate contrast is descriptive only: it depends on
+    where each group's scores sit relative to the threshold, so it can be non-zero without any background effect."""
+    if d_bg is None:
+        return "UNDEFINED"
+    if d_bg_interval is not None and d_bg_interval[1] < 0:
+        return "ESTABLISHED"
+    return "NOT_ESTABLISHED"
 
 
 def _leaves(tree: Mapping[str, Any], prefix: tuple[str, ...] = ()) -> Iterator[tuple[str, float | None]]:
@@ -784,7 +848,9 @@ def _bootstrap(pairs: _Pairs, derived: _Derived, targets: _Targets, *, replicate
     """Two-way pigeonhole bootstrap over identities, with M re-estimated from TUNE target identities.
 
     The HOLDOUT identities and the TUNE target identities use independent streams spawned from the same seed.
-    Each replicate reports every ratio of the statistics tree; an undefined value is counted and excluded.
+    One identity draw for the analysed role weights both the main pairs and the shared-background contrast pairs;
+    their identities are coded together. Each replicate reports every ratio of the statistics tree; an undefined
+    value is counted and excluded.
     """
     holdout_seed, tune_seed = np.random.SeedSequence(seed).spawn(2)
     holdout_rng = np.random.default_rng(holdout_seed)
@@ -795,11 +861,12 @@ def _bootstrap(pairs: _Pairs, derived: _Derived, targets: _Targets, *, replicate
         draws = np.bincount(holdout_rng.integers(0, pairs.identity_count, size=pairs.identity_count),
                             minlength=pairs.identity_count)
         w = pigeonhole_weights(draws, pairs.index_a, pairs.index_b)
+        contrast_w = pigeonhole_weights(draws, pairs.contrast.index_a, pairs.contrast.index_b)
         tune_draws = np.bincount(tune_rng.integers(0, targets.identity_count, size=targets.identity_count),
                                  minlength=targets.identity_count)
         tune_w = pigeonhole_weights(tune_draws, targets.index_a, targets.index_b)
         matrix = _matrix_or_none(targets, tune_w)
-        for path, value in _leaves(_statistics(pairs, derived, w, matrix)):
+        for path, value in _leaves(_statistics(pairs, derived, w, matrix, contrast_w)):
             if value is None:
                 undefined[path] += 1
             else:
@@ -940,14 +1007,15 @@ def _config(seed: int, replicates: int) -> dict[str, Any]:
 
 
 def decompose_q1(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
-                 counterfactual_doc: Mapping[str, Any], predictions_doc: Mapping[str, Any],
-                 labels_doc: Mapping[str, Any], targets_doc: Mapping[str, Any],
+                 counterfactual_doc: Mapping[str, Any], holdout_diagnostic_doc: Mapping[str, Any] | None,
+                 predictions_doc: Mapping[str, Any], labels_doc: Mapping[str, Any], targets_doc: Mapping[str, Any],
                  sharpness: Mapping[str, float | None], role: str, seed: int = DEFAULT_SEED,
                  replicates: int = DEFAULT_REPLICATES) -> dict[str, Any]:
     """Compute the Q1 report for one role. Pure: the same inputs and seed give the same report.
 
     sharpness maps each image of the analysed pairs and each FIT planned image to its native Laplacian sharpness,
-    or to None when the extraction leaves the measure UNKNOWN.
+    or to None when the extraction leaves the measure UNKNOWN. holdout_diagnostic_doc holds the HOLDOUT same-trap
+    diagnostic scores and is required for role HOLDOUT; every other role must pass None.
     """
     _require(role in ROLES, f"role must be one of {ROLES}, got {role!r}")
     _require(replicates >= 1, "replicates must be at least 1")
@@ -958,7 +1026,8 @@ def decompose_q1(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
     predictions = _prediction_map(predictions_doc)
     threshold_q, fit_with, fit_without = _sharpness_threshold(plan, sharpness)
 
-    pairs = _build_pairs(plan, role, scores_doc, counterfactual_doc, predictions, sharpness)
+    diagnostics = _diagnostic_rows(plan, role, counterfactual_doc, holdout_diagnostic_doc)
+    pairs = _build_pairs(plan, role, scores_doc, counterfactual_doc, diagnostics, predictions, sharpness)
     targets = _build_targets(plan, target_pairs, labels, predictions)
     point_matrix = _matrix_or_none(targets, np.ones(targets.human.size))
     _require(point_matrix is not None,
@@ -972,12 +1041,13 @@ def decompose_q1(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
     details: dict[str, Any] = {}
     for name, same in ERROR_TYPES:
         point_trees[name], details[name] = _error_block(pairs, derived, unit, name, same, point_matrix)
-    point_trees[POSITIVE_CONTROL] = {
-        "rank_shift_difference": positive_control_difference(pairs, derived.rank_shift, unit)}
+    point_trees[SHARED_BACKGROUND] = _contrast_estimates(
+        pairs.contrast, np.ones(pairs.contrast.score.size), foreground_threshold)
 
     statistics = _bootstrap(pairs, derived, targets, replicates=replicates, seed=seed, point=point_trees)
-    positive_control = _positive_control_report(
-        pairs, derived, statistics[f"{POSITIVE_CONTROL}/rank_shift_difference"]["interval_95"])
+    shared = point_trees[SHARED_BACKGROUND]
+    contrast = pairs.contrast
+    shared_status = _shared_background_status(shared["D_bg"], statistics[f"{SHARED_BACKGROUND}/D_bg"]["interval_95"])
     config = _config(seed, replicates)
     return {
         "schema_version": REPORT_SCHEMA,
@@ -992,6 +1062,7 @@ def decompose_q1(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
         "notes": list(NOTES),
         "population": {
             "main_pairs": int(pairs.same.size),
+            "contrast_pairs": int(contrast.score.size),
             "identities": pairs.identity_count,
             "pairs_by_identity_class": {SAME_IDENTITY: int(pairs.same.sum()),
                                         DIFFERENT_IDENTITY: int((~pairs.same).sum())},
@@ -1011,7 +1082,22 @@ def decompose_q1(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any],
                 label: float(np.mean((pairs.score_foreground - pairs.score)[mask]))
                 for label, mask in ((SAME_IDENTITY, pairs.same), (DIFFERENT_IDENTITY, ~pairs.same)) if mask.any()
             },
-            "positive_control": positive_control,
+            "shared_background": {
+                "status": shared_status,
+                "rule": SHARED_BACKGROUND_RULE,
+                "pairs": {
+                    "same_trap": {"main": int((contrast.same_trap & ~contrast.diagnostic).sum()),
+                                  "diagnostic": int((contrast.same_trap & contrast.diagnostic).sum())},
+                    "different_trap": {"main": int((~contrast.same_trap & ~contrast.diagnostic).sum()),
+                                       "diagnostic": int((~contrast.same_trap & contrast.diagnostic).sum())},
+                },
+                "diagnostic_overlap_with_main_pairs": contrast.overlap,
+                "estimates": shared,
+                "interval_95": {
+                    "D_bg": statistics[f"{SHARED_BACKGROUND}/D_bg"]["interval_95"],
+                    "merge_rate_contrast": statistics[f"{SHARED_BACKGROUND}/merge_rate_contrast"]["interval_95"],
+                },
+            },
             "trap_criterion": _trap_criterion(pairs, derived),
             "background_only": _background_only(pairs, derived),
         },

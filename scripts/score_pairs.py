@@ -90,6 +90,14 @@ def main(argv=None):
                                       help="counterfactual feature shards")
     score_counterfactual.add_argument("--output", type=Path, required=True)
 
+    holdout = commands.add_parser(
+        "score-holdout-diagnostic",
+        help="score the HOLDOUT same-trap diagnostic pairs under original and counterfactual features (no model)")
+    holdout.add_argument("--plan", type=Path, required=True)
+    holdout.add_argument("--features", type=Path, required=True, help="original feature shards")
+    holdout.add_argument("--counterfactual", type=Path, required=True, help="counterfactual feature shards")
+    holdout.add_argument("--output", type=Path, required=True)
+
     args = parser.parse_args(argv)
 
     if args.command == "plan":
@@ -158,6 +166,15 @@ def main(argv=None):
         _write_new_json(result, args.output)
         print(json.dumps({"output": str(args.output), "pairs": len(result["pairs"]),
                           "diagnostic_pairs": len(result["diagnostic_pairs"])}, indent=2, sort_keys=True))
+        return 0
+
+    if args.command == "score-holdout-diagnostic":
+        if args.output.exists():
+            raise FileExistsError(args.output)
+        plan = _load_plan(args.plan)
+        result = pair_scoring.score_holdout_diagnostic(plan, args.features, args.counterfactual)
+        _write_new_json(result, args.output)
+        print(json.dumps({"output": str(args.output), "pairs": len(result["pairs"])}, indent=2, sort_keys=True))
         return 0
 
     if args.output.exists():

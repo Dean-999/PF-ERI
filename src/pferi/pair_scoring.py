@@ -41,6 +41,7 @@ COUNTERFACTUAL_SHARD_SCHEMA = "pferi.pair_scoring_counterfactual_shard.1"
 PARITY_SCHEMA = "pferi.pair_scoring_parity.1"
 SCORES_SCHEMA = "pferi.pair_scores.1"
 COUNTERFACTUAL_SCORES_SCHEMA = "pferi.pair_counterfactual_scores.1"
+HOLDOUT_DIAGNOSTIC_SCHEMA = "pferi.holdout_diagnostic_scores.1"
 RISK_PLAN_SCHEMA = "pferi.risk_pair_plan.1"
 INPUT_CONDITION = "DATASET_MASK_BBOX_NATIVE_RGB"
 SEED = 20261112
@@ -50,6 +51,8 @@ CROSS_SOURCE = "CROSS_SOURCE"
 STRATA = (*SOURCES, CROSS_SOURCE)
 SAME_PAIRS_PER_IDENTITY = 100
 DIAGNOSTIC_PAIRS_PER_ROLE = 2000
+SAME_TRAP_RULE = ("Different-identity representative pairs whose images share a trap_id; each role is sampled "
+                  "uniformly over trap-identity pairs to at most DIAGNOSTIC_PAIRS_PER_ROLE pairs, with the plan seed.")
 BATCH_SIZE = 8
 DEFAULT_SHARD_SIZE = 500
 DEFAULT_SHARD_DEADLINE_SECONDS = 3600
@@ -454,6 +457,34 @@ def _assign_pair_ids(pairs: list[dict], diagnostics: list[dict]) -> tuple[list[d
     for index, pair in enumerate(ordered_diagnostics, 1):
         pair["pair_id"] = f"{pair['role']}_SAME_TRAP_{index:05d}"
     return ordered, ordered_diagnostics
+
+
+def _plan_representatives(plan: dict, role: str) -> list[dict]:
+    """A role's representatives as the plan's image table records them, in the order _representatives uses."""
+    return sorted(
+        ({"image_id": image, "identity": entry["identity"], "role": entry["role"], "trap_id": entry["trap_id"]}
+         for image, entry in plan["images"].items() if entry["representative"] and entry["role"] == role),
+        key=lambda rep: rep["image_id"],
+    )
+
+
+def same_trap_diagnostic_pairs(plan: dict, role: str, seed: int = SEED) -> list[dict]:
+    """Rebuild one role's same-trap diagnostic pairs from the plan's image table.
+
+    FIT and TUNE are rebuilt together and numbered as plan["diagnostic_pairs"] is, whose IDs run over both
+    roles. HOLDOUT is not in the plan; its set is drawn by the same rule and numbered on its own. An empty
+    trap_id is not filtered out, exactly as in the plan path.
+    """
+    if role not in ROLES:
+        raise ValueError(f"unknown role {role!r}")
+    roles = DIAGNOSTIC_ROLES if role in DIAGNOSTIC_ROLES else (role,)
+    diagnostics = []
+    for member in roles:
+        for first, second in _same_trap_pairs(member, _plan_representatives(plan, member), seed):
+            diagnostics.append({"role": member, "pair_class": "DIFFERENT_IDENTITY_SAME_TRAP",
+                                "trap_id": first["trap_id"], **_endpoints(first, second)})
+    _, ordered = _assign_pair_ids([], diagnostics)
+    return [pair for pair in ordered if pair["role"] == role]
 
 
 def _extraction_images(inputs: dict, roles: dict, representatives: list[dict]) -> dict:
@@ -1225,4 +1256,56 @@ def score_counterfactual_pairs(plan: dict, original_folder: Path, counterfactual
         "counterfactual_shards": counterfactual_provenance,
         "pairs": [scored(pair) for pair in plan["pairs"]],
         "diagnostic_pairs": [scored(pair) for pair in plan["diagnostic_pairs"]],
+    }
+
+
+def score_holdout_diagnostic(plan: dict, original_folder: Path, counterfactual_folder: Path) -> dict:
+    """Score the HOLDOUT same-trap diagnostic pairs under the original and background counterfactual features.
+
+    Refuses without a passing parity check and requires every diagnostic image to have an original row and
+    both counterfactual rows. Runs no model.
+    """
+    parity = parity_check(plan, original_folder)
+    if parity["status"] != "PASS":
+        raise ValueError(
+            f"parity check did not pass; HOLDOUT diagnostic scoring refused: {json.dumps(parity, sort_keys=True)}")
+    original, original_provenance, incomplete = load_features(plan, original_folder)
+    counterfactual, counterfactual_provenance = _load_counterfactual_shards(plan, counterfactual_folder)
+    pairs = same_trap_diagnostic_pairs(plan, "HOLDOUT")
+    needed = {image for pair in pairs for image in (pair["image_a"], pair["image_b"])}
+    missing = sorted(
+        image for image in needed
+        if image not in original or image not in counterfactual["foreground"]
+        or image not in counterfactual["background"]
+    )
+    if missing:
+        raise ValueError(
+            f"{len(missing)} HOLDOUT diagnostic images lack original or counterfactual features "
+            f"(incomplete original shards {incomplete}): {missing}",
+        )
+
+    def scored(pair: dict) -> dict:
+        first, second = pair["image_a"], pair["image_b"]
+        return {
+            "pair_id": pair["pair_id"], "role": pair["role"], "pair_class": pair["pair_class"],
+            "image_a": first, "image_b": second,
+            "score_original": _pair_cosine(original[first], original[second]),
+            "score_foreground": _pair_cosine(counterfactual["foreground"][first],
+                                             counterfactual["foreground"][second]),
+            "score_background": _pair_cosine(counterfactual["background"][first],
+                                             counterfactual["background"][second]),
+        }
+
+    return {
+        "schema_version": HOLDOUT_DIAGNOSTIC_SCHEMA,
+        "pipeline_version": PIPELINE_VERSION,
+        "generated_at": _timestamp(),
+        "plan_sha256": plan_sha256(plan),
+        "seed": SEED,
+        "rule": SAME_TRAP_RULE,
+        "fill_rgb": list(FILL_RGB),
+        "parity": parity,
+        "original_shards": original_provenance,
+        "counterfactual_shards": counterfactual_provenance,
+        "pairs": [scored(pair) for pair in pairs],
     }

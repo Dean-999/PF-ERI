@@ -25,6 +25,7 @@ HOLDOUT = "HOLDOUT"
 DEFAULT_PLAN = ROOT / "outputs/m2/pair_scoring/plan.json"
 DEFAULT_SCORES = ROOT / "outputs/m2/pair_scoring/scores.json"
 DEFAULT_COUNTERFACTUAL = ROOT / "outputs/m2/pair_scoring/counterfactual_scores.json"
+DEFAULT_HOLDOUT_DIAGNOSTIC = ROOT / "outputs/m2/pair_scoring/holdout_diagnostic_scores.json"
 DEFAULT_FEATURES = ROOT / "outputs/m2/pair_scoring/features"
 DEFAULT_PREDICTIONS = ROOT / "outputs/m2/side_estimator/predictions.json"
 DEFAULT_LABELS = ROOT / "local_data/annotations/image_attributes/private/collected/labels.json"
@@ -75,6 +76,8 @@ def main(argv=None) -> int:
     parser.add_argument("--plan", type=Path, default=DEFAULT_PLAN)
     parser.add_argument("--scores", type=Path, default=DEFAULT_SCORES)
     parser.add_argument("--counterfactual-scores", type=Path, default=DEFAULT_COUNTERFACTUAL)
+    parser.add_argument("--holdout-diagnostic", type=Path, default=DEFAULT_HOLDOUT_DIAGNOSTIC,
+                        help="HOLDOUT same-trap diagnostic scores; read only for --role HOLDOUT")
     parser.add_argument("--features", type=Path, default=DEFAULT_FEATURES, help="folder of shard_*.json records")
     parser.add_argument("--predictions", type=Path, default=DEFAULT_PREDICTIONS)
     parser.add_argument("--labels", type=Path, default=DEFAULT_LABELS)
@@ -94,9 +97,13 @@ def main(argv=None) -> int:
     labels, labels_bytes = _load_json(args.labels)
     targets, targets_bytes = _load_json(args.targets)
     sharpness, shard_hashes = _sharpness(args.features, plan_sha256(plan))
+    holdout_diagnostic, holdout_bytes = None, None
+    if args.role == HOLDOUT:
+        holdout_diagnostic, holdout_bytes = _load_json(args.holdout_diagnostic)
 
     report = q1_decomposition.decompose_q1(
-        plan=plan, scores_doc=scores, counterfactual_doc=counterfactual, predictions_doc=predictions,
+        plan=plan, scores_doc=scores, counterfactual_doc=counterfactual,
+        holdout_diagnostic_doc=holdout_diagnostic, predictions_doc=predictions,
         labels_doc=labels, targets_doc=targets, sharpness=sharpness, role=args.role,
         seed=q1_decomposition.DEFAULT_SEED, replicates=args.replicates,
     )
@@ -111,6 +118,9 @@ def main(argv=None) -> int:
         "targets": {"path": str(args.targets.resolve()), "sha256": hashlib.sha256(targets_bytes).hexdigest()},
         "shard_records": {"folder": str(args.features.resolve()), "sha256": shard_hashes},
     }
+    if holdout_bytes is not None:
+        inputs["holdout_diagnostic"] = {"path": str(args.holdout_diagnostic.resolve()),
+                                        "sha256": hashlib.sha256(holdout_bytes).hexdigest()}
     report["provenance"] = {
         "pipeline": q1_decomposition.METHOD_VERSION,
         "schema_version": q1_decomposition.REPORT_SCHEMA,
@@ -140,6 +150,7 @@ def main(argv=None) -> int:
             for name, block in report["error_types"].items()
         },
         "p2_pairs_at_or_above_threshold": report["p2_sharpness"]["pairs_at_or_above_threshold"],
+        "shared_background_status": report["background"]["shared_background"]["status"],
         "replicates": report["replicates"],
     }
     print(json.dumps(summary, indent=2))

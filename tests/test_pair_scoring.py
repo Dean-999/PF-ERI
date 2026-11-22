@@ -773,3 +773,94 @@ def test_score_counterfactual_refuses_to_overwrite_an_existing_output(tmp_path):
     with pytest.raises(FileExistsError):
         script.main(["score-counterfactual", "--plan", str(tmp_path / "missing.json"),
                      "--features", str(tmp_path), "--counterfactual", str(tmp_path), "--output", str(existing)])
+
+
+@pytest.mark.parametrize("cap", [None, 3])
+def test_same_trap_rebuild_matches_the_plan_for_fit_and_tune(tmp_path, monkeypatch, cap):
+    if cap is not None:
+        monkeypatch.setattr(ps, "DIAGNOSTIC_PAIRS_PER_ROLE", cap)
+    plan = _build(_make_world(tmp_path / "world"))
+    for role in ("FIT", "TUNE"):
+        expected = [pair for pair in plan["diagnostic_pairs"] if pair["role"] == role]
+        assert expected
+        assert ps.same_trap_diagnostic_pairs(plan, role) == expected
+
+
+def test_holdout_same_trap_rebuild_equals_an_enumeration_of_same_trap_cross_identity_representatives(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    representatives = sorted(
+        image for image, entry in plan["images"].items()
+        if entry["representative"] and entry["role"] == "HOLDOUT")
+    expected = {
+        (first, second)
+        for index, first in enumerate(representatives) for second in representatives[index + 1:]
+        if plan["images"][first]["identity"] != plan["images"][second]["identity"]
+        and plan["images"][first]["trap_id"] == plan["images"][second]["trap_id"]
+    }
+    pairs = ps.same_trap_diagnostic_pairs(plan, "HOLDOUT")
+    # Hand count for the synthetic world: trapA holds lynx_h1 (3 encounters) and lynx_h4 (2), trapB holds
+    # lynx_h3 (2) and lynx_h2 (2), so 3*2 + 2*2 = 10 cross-identity pairs.
+    assert len(pairs) == len(expected) == 10
+    assert {(pair["image_a"], pair["image_b"]) for pair in pairs} == expected
+    assert [pair["pair_id"] for pair in pairs] == [f"HOLDOUT_SAME_TRAP_{index:05d}" for index in range(1, 11)]
+    assert {pair["role"] for pair in pairs} == {"HOLDOUT"}
+
+
+def test_holdout_diagnostic_scores_equal_the_cosines_of_the_fake_rows(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    original, counterfactual = tmp_path / "features", tmp_path / "counterfactual"
+    _extract(plan, original)
+    _extract_counterfactual(plan, counterfactual, shard_size=10)
+    result = ps.score_holdout_diagnostic(plan, original, counterfactual)
+    assert result["schema_version"] == ps.HOLDOUT_DIAGNOSTIC_SCHEMA
+    assert result["plan_sha256"] == ps.plan_sha256(plan)
+    assert result["fill_rgb"] == list(ps.FILL_RGB)
+    assert result["parity"]["status"] == "PASS"
+    assert [shard["shard_index"] for shard in result["counterfactual_shards"]] == list(
+        range(len(ps.shard_plan(plan, 10))))
+    features, _, _ = ps.load_features(plan, original)
+    rows = ps.load_counterfactual_features(plan, counterfactual)
+    expected = ps.same_trap_diagnostic_pairs(plan, "HOLDOUT")
+    assert [pair["pair_id"] for pair in result["pairs"]] == [pair["pair_id"] for pair in expected]
+    for pair, source in zip(result["pairs"], expected):
+        first, second = source["image_a"], source["image_b"]
+        assert (pair["image_a"], pair["image_b"], pair["pair_class"]) == (first, second, source["pair_class"])
+        assert pair["score_original"] == pytest.approx(_cosine(features[first], features[second]), abs=1e-12)
+        assert pair["score_foreground"] == pytest.approx(
+            _cosine(rows["foreground"][first], rows["foreground"][second]), abs=1e-12)
+        assert pair["score_background"] == pytest.approx(
+            _cosine(rows["background"][first], rows["background"][second]), abs=1e-12)
+
+
+def test_holdout_diagnostic_fails_loudly_when_a_diagnostic_image_has_no_rows(tmp_path):
+    probe = _build(_make_world(tmp_path / "probe"))
+    victim = ps.same_trap_diagnostic_pairs(probe, "HOLDOUT")[0]["image_a"]
+    world = _make_world(tmp_path / "world")
+    (world["image_root"] / probe["images"][victim]["path"]).write_bytes(b"not an image")
+    plan = _build(world)
+    original, counterfactual = tmp_path / "features", tmp_path / "counterfactual"
+    _extract(plan, original)
+    _extract_counterfactual(plan, counterfactual)
+    with pytest.raises(ValueError, match="lack original or counterfactual features") as error:
+        ps.score_holdout_diagnostic(plan, original, counterfactual)
+    assert victim in str(error.value)
+
+
+def test_holdout_diagnostic_cli_writes_the_scores_and_refuses_to_overwrite(tmp_path):
+    script = _load_script()
+    plan = _build(_make_world(tmp_path / "world"))
+    original, counterfactual = tmp_path / "features", tmp_path / "counterfactual"
+    _extract(plan, original)
+    _extract_counterfactual(plan, counterfactual)
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    output = tmp_path / "holdout_diagnostic_scores.json"
+    script.main(["score-holdout-diagnostic", "--plan", str(plan_path), "--features", str(original),
+                 "--counterfactual", str(counterfactual), "--output", str(output)])
+    written = json.loads(output.read_text(encoding="utf-8"))
+    direct = ps.score_holdout_diagnostic(plan, original, counterfactual)
+    assert written["pairs"] == direct["pairs"]
+    assert written["schema_version"] == ps.HOLDOUT_DIAGNOSTIC_SCHEMA
+    with pytest.raises(FileExistsError):
+        script.main(["score-holdout-diagnostic", "--plan", str(tmp_path / "missing.json"),
+                     "--features", str(tmp_path), "--counterfactual", str(tmp_path), "--output", str(output)])
