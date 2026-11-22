@@ -63,6 +63,16 @@ def main(argv=None):
     extract.add_argument("--shard-deadline-seconds", type=float,
                          default=pair_scoring.DEFAULT_SHARD_DEADLINE_SECONDS)
 
+    counterfactual = commands.add_parser(
+        "extract-counterfactual",
+        help="owner-local only: extract MiewID features of the foreground and background counterfactuals in shards")
+    counterfactual.add_argument("--plan", type=Path, required=True)
+    counterfactual.add_argument("--output", type=Path, required=True)
+    counterfactual.add_argument("--shards", help="comma-separated shard indices; default all")
+    counterfactual.add_argument("--shard-size", type=int, default=pair_scoring.DEFAULT_SHARD_SIZE)
+    counterfactual.add_argument("--shard-deadline-seconds", type=float,
+                                default=pair_scoring.DEFAULT_SHARD_DEADLINE_SECONDS)
+
     parity = commands.add_parser("parity", help="compare new features with the frozen nominated features and scores")
     parity.add_argument("--plan", type=Path, required=True)
     parity.add_argument("--features", type=Path, required=True)
@@ -71,6 +81,14 @@ def main(argv=None):
     score.add_argument("--plan", type=Path, required=True)
     score.add_argument("--features", type=Path, required=True)
     score.add_argument("--output", type=Path, required=True)
+
+    score_counterfactual = commands.add_parser(
+        "score-counterfactual", help="score original and counterfactual features once parity passes (no model)")
+    score_counterfactual.add_argument("--plan", type=Path, required=True)
+    score_counterfactual.add_argument("--features", type=Path, required=True, help="original feature shards")
+    score_counterfactual.add_argument("--counterfactual", type=Path, required=True,
+                                      help="counterfactual feature shards")
+    score_counterfactual.add_argument("--output", type=Path, required=True)
 
     args = parser.parse_args(argv)
 
@@ -108,11 +126,39 @@ def main(argv=None):
         print(json.dumps({"extracted_shards": [record["shard_index"] for record in records]}, sort_keys=True))
         return 0
 
+    if args.command == "extract-counterfactual":
+        plan = _load_plan(args.plan)
+        cache = Path(plan["inputs"]["model_cache"])
+        loaded = {}
+
+        def miewid_fn(crops):
+            if "miewid" not in loaded:
+                loaded["miewid"] = matcher.load_miewid_model(cache)
+            return matcher.extract_miewid_features(loaded["miewid"], crops)
+
+        records = pair_scoring.extract_counterfactual_shards(
+            plan, args.output, shard_size=args.shard_size, shard_indices=_shard_indices(args.shards),
+            miewid_fn=miewid_fn, model_provenance={"miewid": matcher.miewid_model_config(cache)},
+            deadline_seconds=args.shard_deadline_seconds, log=_log,
+        )
+        print(json.dumps({"extracted_shards": [record["shard_index"] for record in records]}, sort_keys=True))
+        return 0
+
     if args.command == "parity":
         plan = _load_plan(args.plan)
         report = pair_scoring.parity_check(plan, args.features)
         print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
         return 0 if report["status"] == "PASS" else 1
+
+    if args.command == "score-counterfactual":
+        if args.output.exists():
+            raise FileExistsError(args.output)
+        plan = _load_plan(args.plan)
+        result = pair_scoring.score_counterfactual_pairs(plan, args.features, args.counterfactual)
+        _write_new_json(result, args.output)
+        print(json.dumps({"output": str(args.output), "pairs": len(result["pairs"]),
+                          "diagnostic_pairs": len(result["diagnostic_pairs"])}, indent=2, sort_keys=True))
+        return 0
 
     if args.output.exists():
         raise FileExistsError(args.output)

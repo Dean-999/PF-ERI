@@ -2,6 +2,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+import math
 from collections import Counter, defaultdict
 from pathlib import Path
 from types import SimpleNamespace
@@ -489,3 +490,272 @@ def test_plan_and_score_refuse_to_overwrite_an_existing_output(tmp_path):
     with pytest.raises(FileExistsError):
         script.main(["score", "--plan", str(tmp_path / "missing.json"), "--features", str(tmp_path),
                      "--output", str(existing)])
+
+
+def _mean_colour_miewid(crops):
+    """Encode each crop's mean RGB in the first three dimensions, so variant rows are predictable."""
+    rows = np.ones((len(crops), 2152), dtype=np.float32)
+    for index, crop in enumerate(crops):
+        rows[index, :3] = np.asarray(crop, dtype=np.float32).mean(axis=(0, 1))
+    return rows
+
+
+def _extract_counterfactual(plan, folder, *, shard_size=1000, miewid=_fake_miewid, shard_indices=None,
+                            log=None, deadline_seconds=ps.DEFAULT_SHARD_DEADLINE_SECONDS):
+    return ps.extract_counterfactual_shards(plan, folder, shard_size=shard_size, shard_indices=shard_indices,
+                                            miewid_fn=miewid, model_provenance={"test": True}, log=log,
+                                            deadline_seconds=deadline_seconds)
+
+
+def _counterfactual_record(folder, index):
+    return json.loads((folder / f"counterfactual_{index}.json").read_text(encoding="utf-8"))
+
+
+def _cosine(first, second):
+    a, b = first.astype(np.float64), second.astype(np.float64)
+    return float(np.dot(a / np.linalg.norm(a), b / np.linalg.norm(b)))
+
+
+def _notched_mask(height, width):
+    """A box-filling mask with a background corner, so the mask box holds both kinds of pixel."""
+    mask = np.zeros((height, width), dtype=bool)
+    mask[4:height - 3, 3:width - 2] = True
+    mask[4:height // 2, 3:width // 2] = False
+    return mask
+
+
+def test_variants_keep_mask_pixels_and_fill_the_rest_of_the_box(tmp_path):
+    world = _make_world(tmp_path / "world")
+    plan = _build(world)
+    image = plan["extraction_order"][0]
+    entry = plan["images"][image]
+    crop, _, mask_crop = ps._decode_crop(world["image_root"] / entry["path"], entry["source_image_sha256"],
+                                         _rle(_notched_mask(IMAGE_HEIGHT, IMAGE_WIDTH)))
+    original = np.asarray(crop)
+    inside = mask_crop
+    assert inside.any() and not inside.all()
+    variants = ps._counterfactual_variants(crop, mask_crop)
+    fill = np.asarray(ps.FILL_RGB, dtype=np.uint8)
+    assert np.array_equal(variants["foreground"][inside], original[inside])
+    assert np.all(variants["foreground"][~inside] == fill)
+    assert np.all(variants["background"][inside] == fill)
+    assert np.array_equal(variants["background"][~inside], original[~inside])
+
+
+def test_full_box_mask_gives_an_all_fill_background_without_failure(tmp_path):
+    world = _make_world(tmp_path / "world")
+    plan = _build(world)
+    image = plan["extraction_order"][0]
+    full = _rle(np.ones((IMAGE_HEIGHT, IMAGE_WIDTH), dtype=bool))
+    folder = tmp_path / "counterfactual"
+    record = ps.extract_counterfactual_shard(plan, 0, [image], folder, shard_size=1, mask_texts={image: full},
+                                             miewid_fn=_mean_colour_miewid, model_provenance={"test": True})
+    assert record["failures"] == {}
+    assert record["bindings"][image]["mask_pixel_fraction"] == 1.0
+    with np.load(folder / "counterfactual_0.npz", allow_pickle=False) as archive:
+        np.testing.assert_allclose(archive["miewid_background"][0][:3], ps.FILL_RGB, atol=1e-3)
+
+
+def test_notched_mask_crops_reach_miewid_as_variants_not_originals(tmp_path):
+    world = _make_world(tmp_path / "world")
+    plan = _build(world)
+    image = plan["extraction_order"][0]
+    height, width = IMAGE_HEIGHT, IMAGE_WIDTH
+    mask = _notched_mask(height, width)
+    pixels = np.asarray(Image.open(world["image_root"] / plan["images"][image]["path"]).convert("RGB"))
+    original = pixels[4:height - 3, 3:width - 2]
+    inside = mask[4:height - 3, 3:width - 2]
+    expected_foreground = original.copy()
+    expected_foreground[~inside] = ps.FILL_RGB
+    expected_background = original.copy()
+    expected_background[inside] = ps.FILL_RGB
+    calls = []
+
+    def recording_miewid(crops):
+        calls.append([np.asarray(crop).copy() for crop in crops])
+        return _mean_colour_miewid(crops)
+
+    folder = tmp_path / "counterfactual"
+    record = ps.extract_counterfactual_shard(plan, 0, [image], folder, shard_size=1, mask_texts={image: _rle(mask)},
+                                             miewid_fn=recording_miewid, model_provenance={"test": True})
+    passed = [crop for call in calls for crop in call]
+    assert len(passed) == 2
+    assert any(np.array_equal(crop, expected_foreground) for crop in passed)
+    assert any(np.array_equal(crop, expected_background) for crop in passed)
+    assert not any(np.array_equal(crop, original) for crop in passed)
+    assert record["bindings"][image]["mask_pixel_fraction"] == pytest.approx(inside.mean())
+    with np.load(folder / "counterfactual_0.npz", allow_pickle=False) as archive:
+        np.testing.assert_allclose(archive["miewid_foreground"][0][:3], expected_foreground.reshape(-1, 3).mean(0),
+                                   atol=1e-3)
+        np.testing.assert_allclose(archive["miewid_background"][0][:3], expected_background.reshape(-1, 3).mean(0),
+                                   atol=1e-3)
+
+
+def test_counterfactual_extraction_sends_at_most_eight_crops_per_call_in_planned_order(tmp_path):
+    world = _make_world(tmp_path / "world")
+    plan = _build(world)
+    calls = []
+
+    def recording_miewid(crops):
+        calls.append(len(crops))
+        return _mean_colour_miewid(crops)
+
+    folder = tmp_path / "counterfactual"
+    _extract_counterfactual(plan, folder, miewid=recording_miewid)
+    order = plan["extraction_order"]
+    assert max(calls) <= ps.BATCH_SIZE
+    assert len(calls) == 2 * math.ceil(len(order) / ps.BATCH_SIZE)
+    rows = ps.load_counterfactual_features(plan, folder)
+    fill = np.asarray(ps.FILL_RGB, dtype=np.float32)
+    for image in order:
+        # The synthetic masks are rectangles, so the box is fully masked: foreground is the original crop
+        # and background is all fill.
+        original = np.asarray(_native_crop(world["image_root"] / plan["images"][image]["path"],
+                                           world["masks"][image]), dtype=np.float32)
+        np.testing.assert_allclose(rows["foreground"][image][:3], original.mean(axis=(0, 1)), atol=1e-3)
+        np.testing.assert_allclose(rows["background"][image][:3], fill, atol=1e-3)
+
+
+def test_crashed_counterfactual_shard_leaves_no_completion_record(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    folder = tmp_path / "counterfactual"
+    state = {"calls": 0}
+
+    def failing_miewid(crops):
+        state["calls"] += 1
+        if state["calls"] == 3:
+            raise RuntimeError("simulated crash")
+        return _fake_miewid(crops)
+
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        _extract_counterfactual(plan, folder, miewid=failing_miewid)
+    assert not (folder / "counterfactual_0.json").exists()
+    assert not (folder / "counterfactual_0.npz").exists()
+
+
+def test_counterfactual_shard_past_its_deadline_raises_and_leaves_no_record(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    folder = tmp_path / "counterfactual"
+    with pytest.raises(TimeoutError):
+        _extract_counterfactual(plan, folder, deadline_seconds=-1.0)
+    assert not (folder / "counterfactual_0.json").exists()
+
+
+def test_completed_counterfactual_record_binds_its_features_and_schema(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    folder = tmp_path / "counterfactual"
+    _extract_counterfactual(plan, folder)
+    record = _counterfactual_record(folder, 0)
+    assert record["schema_version"] == ps.COUNTERFACTUAL_SHARD_SCHEMA
+    assert record["plan_sha256"] == ps.plan_sha256(plan)
+    assert record["features_file"] == "counterfactual_0.npz"
+    assert record["features_sha256"] == sha256_file(folder / "counterfactual_0.npz")
+    assert record["feature_image_ids"] == plan["extraction_order"]
+
+
+def test_counterfactual_resume_skips_complete_shards_and_recomputes_a_corrupted_one(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    folder = tmp_path / "counterfactual"
+    calls = []
+
+    def counting_miewid(crops):
+        calls.append(len(crops))
+        return _fake_miewid(crops)
+
+    messages = []
+    shards = ps.shard_plan(plan, 10)
+    _extract_counterfactual(plan, folder, shard_size=10, miewid=counting_miewid, log=messages.append)
+    assert sum(calls) == 2 * len(plan["extraction_order"])
+    completed = len(calls)
+    messages.clear()
+    _extract_counterfactual(plan, folder, shard_size=10, miewid=counting_miewid, log=messages.append)
+    assert len(calls) == completed
+    assert messages == [f"shard {index}: already complete, skipped" for index in range(len(shards))]
+    before = ps.load_counterfactual_features(plan, folder)
+
+    (folder / "counterfactual_1.npz").write_bytes(b"tampered")
+    messages.clear()
+    _extract_counterfactual(plan, folder, shard_size=10, miewid=counting_miewid, log=messages.append)
+    assert sum(calls[completed:]) == 2 * len(shards[1])
+    assert messages[:-1] == [f"shard {index}: already complete, skipped" for index in range(len(shards)) if index != 1]
+    assert messages[-1].startswith("shard 1: ")
+    after = ps.load_counterfactual_features(plan, folder)
+    for variant in ("foreground", "background"):
+        assert after[variant].keys() == before[variant].keys()
+        assert all(np.array_equal(after[variant][image], before[variant][image]) for image in before[variant])
+
+
+def test_counterfactual_loader_refuses_an_incomplete_shard(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    folder = tmp_path / "counterfactual"
+    _extract_counterfactual(plan, folder, shard_size=10, shard_indices=[0])
+    with pytest.raises(ValueError, match="incomplete"):
+        ps.load_counterfactual_features(plan, folder)
+
+
+def test_counterfactual_loader_refuses_mixed_shard_sizes(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    folder = tmp_path / "counterfactual"
+    _extract_counterfactual(plan, folder, shard_size=10)
+    _extract_counterfactual(plan, folder, shard_size=1000, shard_indices=[0])
+    with pytest.raises(ValueError, match="exactly one size"):
+        ps.load_counterfactual_features(plan, folder)
+
+
+def test_counterfactual_loader_refuses_an_image_in_two_shards(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    order = plan["extraction_order"]
+    duplicated = {**plan, "extraction_order": [*order, order[0]]}
+    folder = tmp_path / "counterfactual"
+    _extract_counterfactual(duplicated, folder, shard_size=len(order))
+    with pytest.raises(ValueError, match="more than one shard"):
+        ps.load_counterfactual_features(duplicated, folder)
+
+
+def test_counterfactual_scores_match_score_pairs_and_cosine_the_counterfactual_rows(tmp_path):
+    plan = _build(_make_world(tmp_path / "world"))
+    original, counterfactual = tmp_path / "features", tmp_path / "counterfactual"
+    _extract(plan, original)
+    _extract_counterfactual(plan, counterfactual, shard_size=10)
+    reference = ps.score_pairs(plan, original)
+    result = ps.score_counterfactual_pairs(plan, original, counterfactual)
+    assert result["schema_version"] == ps.COUNTERFACTUAL_SCORES_SCHEMA
+    assert result["fill_rgb"] == list(ps.FILL_RGB)
+    assert result["parity"]["status"] == "PASS"
+    assert [shard["shard_index"] for shard in result["counterfactual_shards"]] == list(
+        range(len(ps.shard_plan(plan, 10))))
+    rows = ps.load_counterfactual_features(plan, counterfactual)
+    assert set(rows["foreground"]) == set(rows["background"]) == set(plan["images"])
+    sources = plan["pairs"] + plan["diagnostic_pairs"]
+    references = reference["pairs"] + reference["diagnostic_pairs"]
+    scored = result["pairs"] + result["diagnostic_pairs"]
+    assert [pair["pair_id"] for pair in scored] == [pair["pair_id"] for pair in sources]
+    for pair, source, reference_pair in zip(scored, sources, references):
+        first, second = source["image_a"], source["image_b"]
+        assert (pair["role"], pair["pair_class"]) == (source["role"], source["pair_class"])
+        assert pair["score_original"] == reference_pair["score"]
+        assert pair["score_foreground"] == pytest.approx(
+            _cosine(rows["foreground"][first], rows["foreground"][second]), abs=1e-12)
+        assert pair["score_background"] == pytest.approx(
+            _cosine(rows["background"][first], rows["background"][second]), abs=1e-12)
+
+
+def test_counterfactual_scoring_fails_loudly_when_a_planned_image_has_no_rows(tmp_path):
+    world = _make_world(tmp_path / "world", canvas_mismatch={"00202_lynx_f3_0"})
+    (world["image_root"] / "CzechLynx/snpa/lynx_f3/00201_lynx_f3_0.png").write_bytes(b"not an image")
+    plan = _build(world)
+    original, counterfactual = tmp_path / "features", tmp_path / "counterfactual"
+    _extract(plan, original)
+    _extract_counterfactual(plan, counterfactual)
+    with pytest.raises(ValueError, match="lack original or counterfactual features") as error:
+        ps.score_counterfactual_pairs(plan, original, counterfactual)
+    assert "00201_lynx_f3_0" in str(error.value)
+
+
+def test_score_counterfactual_refuses_to_overwrite_an_existing_output(tmp_path):
+    script = _load_script()
+    existing = tmp_path / "existing.json"
+    existing.write_text("{}", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        script.main(["score-counterfactual", "--plan", str(tmp_path / "missing.json"),
+                     "--features", str(tmp_path), "--counterfactual", str(tmp_path), "--output", str(existing)])

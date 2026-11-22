@@ -37,8 +37,10 @@ from .mask_qa import decode_mask
 PIPELINE_VERSION = "pferi.pair_scoring.1"
 PLAN_SCHEMA = "pferi.pair_scoring_plan.1"
 SHARD_SCHEMA = "pferi.pair_scoring_shard.1"
+COUNTERFACTUAL_SHARD_SCHEMA = "pferi.pair_scoring_counterfactual_shard.1"
 PARITY_SCHEMA = "pferi.pair_scoring_parity.1"
 SCORES_SCHEMA = "pferi.pair_scores.1"
+COUNTERFACTUAL_SCORES_SCHEMA = "pferi.pair_counterfactual_scores.1"
 RISK_PLAN_SCHEMA = "pferi.risk_pair_plan.1"
 INPUT_CONDITION = "DATASET_MASK_BBOX_NATIVE_RGB"
 SEED = 20261112
@@ -53,6 +55,9 @@ DEFAULT_SHARD_SIZE = 500
 DEFAULT_SHARD_DEADLINE_SECONDS = 3600
 FEATURE_DIMENSION = 2152
 DINO_DIMENSION = 384
+# ImageNet mean used by the MiewID normalization, (0.485, 0.456, 0.406) x 255 rounded, so a fill pixel
+# normalizes to approximately zero input.
+FILL_RGB = (124, 116, 104)
 FEATURE_TOLERANCE = 1e-5
 SCORE_TOLERANCE = 1e-6
 METADATA_COLUMNS = ("path", "source", "unique_name", "encounter", "trap_id", "mask")
@@ -581,8 +586,11 @@ def dinov2_summary_features(backbone, crops: list) -> tuple[np.ndarray, np.ndarr
     return cls, mean
 
 
-def _decode_crop(image_file: Path, planned_sha256: str, mask_text: str) -> tuple[Image.Image, dict]:
-    """Native mask-box RGB crop, bound to the planned source bytes; failures are typed by stage."""
+def _decode_crop(image_file: Path, planned_sha256: str, mask_text: str) -> tuple[Image.Image, dict, np.ndarray]:
+    """Native mask-box RGB crop and the mask support over the same box, bound to the planned source bytes.
+
+    Failures are typed by stage.
+    """
     try:
         raw = image_file.read_bytes()
     except OSError as error:
@@ -617,7 +625,8 @@ def _decode_crop(image_file: Path, planned_sha256: str, mask_text: str) -> tuple
         "crop_rgb_sha256": hashlib.sha256(pixels.tobytes()).hexdigest(),
         "quality": matcher.measure_common_crop_quality(crop),
     }
-    return crop, binding
+    x0, y0, x1, y1 = bbox
+    return crop, binding, support[y0:y1, x0:x1]
 
 
 def _checked_feature_rows(value, count: int, width: int, label: str, *, nonzero_norm: bool = False) -> np.ndarray:
@@ -637,6 +646,14 @@ def _features_path(folder: Path, index: int) -> Path:
 
 def _record_path(folder: Path, index: int) -> Path:
     return folder / f"shard_{index}.json"
+
+
+def _counterfactual_features_path(folder: Path, index: int) -> Path:
+    return folder / f"counterfactual_{index}.npz"
+
+
+def _counterfactual_record_path(folder: Path, index: int) -> Path:
+    return folder / f"counterfactual_{index}.json"
 
 
 def _atomic_write_npz(path: Path, **arrays: np.ndarray) -> None:
@@ -675,22 +692,30 @@ def shard_plan(plan: dict, shard_size: int) -> list[list[str]]:
     return [order[start:start + shard_size] for start in range(0, len(order), shard_size)]
 
 
-def _load_completed_shard(plan_digest: str, plan: dict, folder: Path, index: int,
-                          shard_size: int) -> dict | None:
-    """Return a shard's arrays only if its completion record and bound files all verify."""
-    record_path = _record_path(folder, index)
+def _verified_shard_record(plan_digest: str, plan: dict, index: int, shard_size: int, schema: str,
+                           record_path: Path, features_path: Path) -> dict | None:
+    """Return a shard's completion record only if it and its bound feature file all verify."""
     if not record_path.is_file():
         return None
     record = _read_json(record_path)
     expected = shard_plan(plan, shard_size)[index]
-    if (record.get("schema_version") != SHARD_SCHEMA or record.get("plan_sha256") != plan_digest
+    if (record.get("schema_version") != schema or record.get("plan_sha256") != plan_digest
             or record.get("shard_index") != index or record.get("shard_size") != shard_size
             or record.get("expected_image_ids") != expected):
         return None
-    features_path = _features_path(folder, index)
     if record.get("features_file") != features_path.name or not features_path.is_file():
         return None
     if sha256_file(features_path) != record.get("features_sha256"):
+        return None
+    return record
+
+
+def _load_completed_shard(plan_digest: str, plan: dict, folder: Path, index: int,
+                          shard_size: int) -> dict | None:
+    """Return a shard's arrays only if its completion record and bound files all verify."""
+    record_path, features_path = _record_path(folder, index), _features_path(folder, index)
+    record = _verified_shard_record(plan_digest, plan, index, shard_size, SHARD_SCHEMA, record_path, features_path)
+    if record is None:
         return None
     with np.load(features_path, allow_pickle=False) as archive:
         ids = [str(value) for value in archive["image_ids"]]
@@ -745,8 +770,8 @@ def extract_shard(plan: dict, shard_index: int, image_ids: list[str], output_fol
             entry = plan["images"][image]
             began = clock()
             try:
-                crop, binding = _decode_crop(image_root / entry["path"], entry["source_image_sha256"],
-                                             mask_texts[image])
+                crop, binding, _ = _decode_crop(image_root / entry["path"], entry["source_image_sha256"],
+                                                mask_texts[image])
             except _CropFailure as error:
                 failures[image] = {"stage": error.stage, "reason": str(error)}
             else:
@@ -807,22 +832,19 @@ def extract_shard(plan: dict, shard_index: int, image_ids: list[str], output_fol
     return record
 
 
-def extract_shards(plan: dict, output_folder: Path, *, shard_size: int = DEFAULT_SHARD_SIZE,
-                   shard_indices=None, miewid_fn, dino_fn, model_provenance: dict,
-                   deadline_seconds: float = DEFAULT_SHARD_DEADLINE_SECONDS, log=None) -> list[dict]:
-    """Run every pending shard, skipping shards whose completion record and bound files verify."""
-    output_folder = Path(output_folder)
+def _run_shards(plan: dict, *, shard_size: int, shard_indices, is_complete, extract_one, log) -> list[dict]:
+    """Extract each pending shard in index order; complete shards are skipped with a log line."""
     shards = shard_plan(plan, shard_size)
     indices = list(range(len(shards))) if shard_indices is None else sorted(set(shard_indices))
     if any(index < 0 or index >= len(shards) for index in indices):
         raise ValueError(f"shard indices must lie in 0..{len(shards) - 1}")
-    digest = plan_sha256(plan)
     pending = []
     for index in indices:
-        if _load_completed_shard(digest, plan, output_folder, index, shard_size) is None:
+        if is_complete(index):
+            if log is not None:
+                log(f"shard {index}: already complete, skipped")
+        else:
             pending.append(index)
-        elif log is not None:
-            log(f"shard {index}: already complete, skipped")
     if not pending:
         return []
     mask_texts = _mask_texts(plan, [image for index in pending for image in shards[index]])
@@ -830,9 +852,7 @@ def extract_shards(plan: dict, output_folder: Path, *, shard_size: int = DEFAULT
     started = time.monotonic()
     processed, records = 0, []
     for index in pending:
-        record = extract_shard(plan, index, shards[index], output_folder, shard_size=shard_size,
-                               mask_texts=mask_texts, miewid_fn=miewid_fn, dino_fn=dino_fn,
-                               model_provenance=model_provenance, deadline_seconds=deadline_seconds)
+        record = extract_one(index, shards[index], mask_texts)
         records.append(record)
         processed += len(shards[index])
         elapsed = time.monotonic() - started
@@ -843,6 +863,136 @@ def extract_shards(plan: dict, output_folder: Path, *, shard_size: int = DEFAULT
                 f"{record['timings']['wall_seconds']:.1f} s, {rate:.3f} images/s overall, "
                 f"ETA {eta_hours:.2f} h")
     return records
+
+
+def extract_shards(plan: dict, output_folder: Path, *, shard_size: int = DEFAULT_SHARD_SIZE,
+                   shard_indices=None, miewid_fn, dino_fn, model_provenance: dict,
+                   deadline_seconds: float = DEFAULT_SHARD_DEADLINE_SECONDS, log=None) -> list[dict]:
+    """Run every pending shard, skipping shards whose completion record and bound files verify."""
+    output_folder = Path(output_folder)
+    digest = plan_sha256(plan)
+    return _run_shards(
+        plan, shard_size=shard_size, shard_indices=shard_indices, log=log,
+        is_complete=lambda index: _load_completed_shard(digest, plan, output_folder, index,
+                                                        shard_size) is not None,
+        extract_one=lambda index, image_ids, mask_texts: extract_shard(
+            plan, index, image_ids, output_folder, shard_size=shard_size, mask_texts=mask_texts,
+            miewid_fn=miewid_fn, dino_fn=dino_fn, model_provenance=model_provenance,
+            deadline_seconds=deadline_seconds),
+    )
+
+
+def _counterfactual_variants(crop: Image.Image, mask_crop: np.ndarray) -> dict[str, np.ndarray]:
+    """Foreground keeps the mask pixels and fills the rest; background fills the mask and keeps the rest."""
+    pixels = np.asarray(crop)
+    fill = np.asarray(FILL_RGB, dtype=np.uint8)
+    inside = mask_crop[:, :, np.newaxis]
+    return {"foreground": np.where(inside, pixels, fill), "background": np.where(inside, fill, pixels)}
+
+
+def extract_counterfactual_shard(plan: dict, shard_index: int, image_ids: list[str], output_folder: Path, *,
+                                 shard_size: int, mask_texts: dict, miewid_fn, model_provenance: dict,
+                                 deadline_seconds: float = DEFAULT_SHARD_DEADLINE_SECONDS,
+                                 clock=time.monotonic) -> dict:
+    """Extract both background counterfactual variants of one shard. The completion record is written last."""
+    output_folder = Path(output_folder)
+    output_folder.mkdir(parents=True, exist_ok=True)
+    _counterfactual_record_path(output_folder, shard_index).unlink(missing_ok=True)
+    image_root = Path(plan["inputs"]["image_root"])
+    started = clock()
+    deadline = started + deadline_seconds
+    timings = {"decode_seconds": 0.0, "miewid_seconds": 0.0}
+    kept_ids, foreground_rows, background_rows = [], [], []
+    bindings, failures = {}, {}
+    for start in range(0, len(image_ids), BATCH_SIZE):
+        if clock() > deadline:
+            raise TimeoutError(
+                f"shard {shard_index} exceeded {deadline_seconds} seconds after {start} images")
+        batch = image_ids[start:start + BATCH_SIZE]
+        crops = {"foreground": [], "background": []}
+        names = []
+        for image in batch:
+            entry = plan["images"][image]
+            began = clock()
+            try:
+                crop, binding, mask_crop = _decode_crop(image_root / entry["path"], entry["source_image_sha256"],
+                                                        mask_texts[image])
+            except _CropFailure as error:
+                failures[image] = {"stage": error.stage, "reason": str(error)}
+            else:
+                variants = _counterfactual_variants(crop, mask_crop)
+                bindings[image] = {
+                    **binding,
+                    "mask_pixel_fraction": float(np.count_nonzero(mask_crop)) / mask_crop.size,
+                    "variant_rgb_sha256": {name: hashlib.sha256(pixels.tobytes()).hexdigest()
+                                           for name, pixels in variants.items()},
+                }
+                for name, pixels in variants.items():
+                    crops[name].append(Image.fromarray(pixels))
+                names.append(image)
+            timings["decode_seconds"] += clock() - began
+        if not names:
+            continue
+        began = clock()
+        foreground = _checked_feature_rows(miewid_fn(crops["foreground"]), len(names), FEATURE_DIMENSION,
+                                           "MiewID foreground", nonzero_norm=True)
+        background = _checked_feature_rows(miewid_fn(crops["background"]), len(names), FEATURE_DIMENSION,
+                                           "MiewID background", nonzero_norm=True)
+        timings["miewid_seconds"] += clock() - began
+        kept_ids.extend(names)
+        foreground_rows.append(foreground)
+        background_rows.append(background)
+        if clock() > deadline:
+            raise TimeoutError(
+                f"shard {shard_index} exceeded {deadline_seconds} seconds after {start + len(batch)} images")
+
+    empty = np.empty((0, FEATURE_DIMENSION), dtype=np.float32)
+    features_path = _counterfactual_features_path(output_folder, shard_index)
+    _atomic_write_npz(
+        features_path,
+        image_ids=np.asarray(kept_ids, dtype=np.str_),
+        miewid_foreground=np.concatenate(foreground_rows) if foreground_rows else empty,
+        miewid_background=np.concatenate(background_rows) if background_rows else empty,
+    )
+    wall_seconds = clock() - started
+    record = {
+        "schema_version": COUNTERFACTUAL_SHARD_SCHEMA,
+        "pipeline_version": PIPELINE_VERSION,
+        "plan_sha256": plan_sha256(plan),
+        "shard_index": shard_index,
+        "shard_size": shard_size,
+        "expected_image_ids": list(image_ids),
+        "feature_image_ids": kept_ids,
+        "failures": failures,
+        "bindings": bindings,
+        "features_file": features_path.name,
+        "features_sha256": sha256_file(features_path),
+        "model_provenance": model_provenance,
+        "runtime": _runtime_versions(),
+        "timings": {**timings, "wall_seconds": wall_seconds, "images": len(image_ids),
+                    "images_per_second": len(image_ids) / wall_seconds if wall_seconds > 0 else None},
+        "peak_rss_bytes": _peak_rss_bytes(),
+        "completed_at": _timestamp(),
+    }
+    _atomic_write_json(record, _counterfactual_record_path(output_folder, shard_index))
+    return record
+
+
+def extract_counterfactual_shards(plan: dict, output_folder: Path, *, shard_size: int = DEFAULT_SHARD_SIZE,
+                                  shard_indices=None, miewid_fn, model_provenance: dict,
+                                  deadline_seconds: float = DEFAULT_SHARD_DEADLINE_SECONDS,
+                                  log=None) -> list[dict]:
+    """Run every pending counterfactual shard, skipping shards whose record and bound files verify."""
+    output_folder = Path(output_folder)
+    digest = plan_sha256(plan)
+    return _run_shards(
+        plan, shard_size=shard_size, shard_indices=shard_indices, log=log,
+        is_complete=lambda index: _load_completed_counterfactual_shard(
+            digest, plan, output_folder, index, shard_size) is not None,
+        extract_one=lambda index, image_ids, mask_texts: extract_counterfactual_shard(
+            plan, index, image_ids, output_folder, shard_size=shard_size, mask_texts=mask_texts,
+            miewid_fn=miewid_fn, model_provenance=model_provenance, deadline_seconds=deadline_seconds),
+    )
 
 
 def load_features(plan: dict, folder: Path) -> tuple[dict, list[dict], list[int]]:
@@ -892,6 +1042,61 @@ def load_image_feature_sets(plan: dict, folder: Path) -> dict:
             feature_sets["miewid"][image] = loaded["miewid"][row]
             feature_sets["dino"][image] = np.concatenate((loaded["dino_cls"][row], loaded["dino_mean"][row]))
     return feature_sets
+
+
+def _load_completed_counterfactual_shard(plan_digest: str, plan: dict, folder: Path, index: int,
+                                         shard_size: int) -> dict | None:
+    """Return a counterfactual shard's arrays only if its completion record and bound files all verify."""
+    record_path = _counterfactual_record_path(folder, index)
+    features_path = _counterfactual_features_path(folder, index)
+    record = _verified_shard_record(plan_digest, plan, index, shard_size, COUNTERFACTUAL_SHARD_SCHEMA,
+                                    record_path, features_path)
+    if record is None:
+        return None
+    with np.load(features_path, allow_pickle=False) as archive:
+        ids = [str(value) for value in archive["image_ids"]]
+        foreground = np.asarray(archive["miewid_foreground"])
+        background = np.asarray(archive["miewid_background"])
+    if ids != record.get("feature_image_ids") or any(
+            array.shape != (len(ids), FEATURE_DIMENSION) or array.dtype != np.dtype("float32")
+            for array in (foreground, background)):
+        return None
+    return {"ids": ids, "foreground": foreground, "background": background,
+            "record_sha256": sha256_file(record_path), "features_sha256": record["features_sha256"],
+            "shard_index": index}
+
+
+def _load_counterfactual_shards(plan: dict, folder: Path) -> tuple[dict, list[dict]]:
+    """Map every planned image to its foreground and background MiewID rows, with shard provenance.
+
+    Every shard must be complete and verified, and no image may appear in two shards; otherwise nothing
+    is returned, so a partial counterfactual feature set is never used silently.
+    """
+    folder = Path(folder)
+    sizes = {_read_json(path)["shard_size"] for path in folder.glob("counterfactual_*.json")}
+    if len(sizes) != 1:
+        raise ValueError(f"counterfactual folder must hold shard records of exactly one size: {sorted(sizes)}")
+    shard_size = sizes.pop()
+    digest = plan_sha256(plan)
+    rows = {"foreground": {}, "background": {}}
+    provenance = []
+    for index in range(len(shard_plan(plan, shard_size))):
+        loaded = _load_completed_counterfactual_shard(digest, plan, folder, index, shard_size)
+        if loaded is None:
+            raise ValueError(f"counterfactual shard {index} is incomplete or fails verification in {folder}")
+        for row, image in enumerate(loaded["ids"]):
+            if image in rows["foreground"]:
+                raise ValueError(f"image {image} has counterfactual features in more than one shard")
+            rows["foreground"][image] = loaded["foreground"][row]
+            rows["background"][image] = loaded["background"][row]
+        provenance.append({key: loaded[key] for key in ("shard_index", "record_sha256", "features_sha256")})
+    return rows, provenance
+
+
+def load_counterfactual_features(plan: dict, folder: Path) -> dict:
+    """Map each planned image to its MiewID rows: {"foreground": {image: row}, "background": {image: row}}."""
+    rows, _ = _load_counterfactual_shards(plan, folder)
+    return rows
 
 
 def _pair_cosine(first: np.ndarray, second: np.ndarray) -> float:
@@ -972,6 +1177,54 @@ def score_pairs(plan: dict, folder: Path) -> dict:
         "plan_sha256": plan_sha256(plan),
         "parity": parity,
         "shards": provenance,
+        "pairs": [scored(pair) for pair in plan["pairs"]],
+        "diagnostic_pairs": [scored(pair) for pair in plan["diagnostic_pairs"]],
+    }
+
+
+def score_counterfactual_pairs(plan: dict, original_folder: Path, counterfactual_folder: Path) -> dict:
+    """Score every planned pair under the original and both background counterfactual features.
+
+    Refuses without a passing parity check, and requires every planned image to have an original row and
+    both counterfactual rows.
+    """
+    parity = parity_check(plan, original_folder)
+    if parity["status"] != "PASS":
+        raise ValueError(
+            f"parity check did not pass; counterfactual scoring refused: {json.dumps(parity, sort_keys=True)}")
+    original, original_provenance, incomplete = load_features(plan, original_folder)
+    counterfactual, counterfactual_provenance = _load_counterfactual_shards(plan, counterfactual_folder)
+    missing = sorted(
+        image for image in plan["images"]
+        if image not in original or image not in counterfactual["foreground"]
+        or image not in counterfactual["background"]
+    )
+    if missing:
+        raise ValueError(
+            f"{len(missing)} planned images lack original or counterfactual features "
+            f"(incomplete original shards {incomplete}): {missing}",
+        )
+
+    def scored(pair: dict) -> dict:
+        first, second = pair["image_a"], pair["image_b"]
+        return {
+            "pair_id": pair["pair_id"], "role": pair["role"], "pair_class": pair["pair_class"],
+            "score_original": _pair_cosine(original[first], original[second]),
+            "score_foreground": _pair_cosine(counterfactual["foreground"][first],
+                                             counterfactual["foreground"][second]),
+            "score_background": _pair_cosine(counterfactual["background"][first],
+                                             counterfactual["background"][second]),
+        }
+
+    return {
+        "schema_version": COUNTERFACTUAL_SCORES_SCHEMA,
+        "pipeline_version": PIPELINE_VERSION,
+        "generated_at": _timestamp(),
+        "plan_sha256": plan_sha256(plan),
+        "fill_rgb": list(FILL_RGB),
+        "parity": parity,
+        "original_shards": original_provenance,
+        "counterfactual_shards": counterfactual_provenance,
         "pairs": [scored(pair) for pair in plan["pairs"]],
         "diagnostic_pairs": [scored(pair) for pair in plan["diagnostic_pairs"]],
     }
