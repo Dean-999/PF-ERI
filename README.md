@@ -8,7 +8,7 @@ PF-ERI asks whether explicit pair-level evidence assessment lets a fixed wildlif
 
 **Current phase (through 2026-11-30).** The [PRD](docs/prd.md#current-phase-through-2026-11-30) defines two questions on CzechLynx with fixed MiewID: (Q1) what fraction of matcher errors on ordinary camera-trap pairs are evidence-limited (opposite or non-lateral sides, limited visibility), background-associated or residual model errors; (Q2) whether a pair-level evidence gate gives higher coverage at a false-merge rate of at most 0.05 and a false-split rate of at most 0.10 than matcher confidence, image quality, single-image identifiability and an equally resourced learned risk model. Models are trained on FIT identities, selected on TUNE and evaluated once on 165 held-out identities. The motivation is the practitioner gap recorded with Sarah Huebner (Smithsonian): re-identification developed on targeted surveys transfers poorly to ordinary camera traps.
 
-No accepted complete evidence model, M+E+policy system, locked comparison or scientific benefit exists.
+Phase results: P1 SUPPORTED, the side and visibility estimator S1 ADOPTED, Q1 COMPLETED and Q2 LIMIT_VIOLATED on HOLDOUT with P4 SUPPORTED (see the [result record](docs/results.md)). A development-level M+E+policy demonstration exists. No scientific benefit of the pair-level gate is established, and no result is independently confirmed.
 
 ## Repository layout
 
@@ -18,10 +18,17 @@ No accepted complete evidence model, M+E+policy system, locked comparison or sci
 - `src/pferi/data/image_attributes.py` and `src/pferi/data/review_page.py`: blinded image-attribute labelling sessions (side, body visibility, flank pattern) and collection of exported answers.
 - `src/pferi/io.py`: atomic JSON writes.
 - `scripts/prepare_review.py`: labelling-session preparation and collection CLI.
+- `src/pferi/pair_scoring.py` and `scripts/score_pairs.py`: pair population plan, owner-local feature extraction, parity check and pair scoring.
+- `src/pferi/p1_check.py` and `scripts/check_p1.py`: the P1 discriminability check and the shared identity bootstrap.
+- `src/pferi/side_estimator.py` and `scripts/estimate_sides.py`: stage S1 side, visibility and flank estimator, FIT cross-fit, checkpoint save and verification (R2).
+- `src/pferi/q1_decomposition.py` and `scripts/decompose_q1.py`: the Q1 failure decomposition.
+- `src/pferi/q2_gate.py`, `src/pferi/q2_learned.py`, `scripts/compare_gates.py` and `scripts/fit_q2_learned.py`: the Q2 gate comparison, learned gates and the P4 learning curve.
+- `src/pferi/pair_demo.py` and `scripts/demo_pair.py`: the pair demonstration (R3).
+- `src/pferi/reproduction.py` and `scripts/reproduce.py`: the stage-wise reproduction checker (R6).
 - `configs/resources.yaml`: local resource locations.
 - `docs/`: [PRD](docs/prd.md), [result record](docs/results.md), [faculty and researcher feedback](docs/mentor_feedback.md), and `sources/` literature and migration ledgers.
 - `local_data/` (excluded from Git): `czechlynx/` native images and provider table, `huggingface/` pinned model files, `annotations/` labelling sessions, legacy human annotation sources and `archived_human_answers.json` (answers, packets and preparations of closed review tasks), `external/` downloaded external candidate datasets, `reference/` meeting sources and the pre-migration source snapshot.
-- `outputs/` (excluded from Git): `m2/risk_preparation/` holds the frozen fixed-M scores and error targets used by the current direction; `archive/` holds `closed_stage_reports.json` (final reports and run receipts of retired lines), `mask_census.json` and `external_sources.json`.
+- `outputs/` (excluded from Git): `m2/risk_preparation/` holds the frozen fixed-M scores and error targets; `m2/pair_scoring/`, `m2/p1_check/`, `m2/side_estimator/`, `m2/q1/` and `m2/q2/` hold the current phase's artifacts, and `m2/reproduction/manifest.json` is the latest reproduction record; `archive/` holds `closed_stage_reports.json` (final reports and run receipts of retired lines), `mask_census.json` and `external_sources.json`.
 
 ## Commands
 
@@ -31,6 +38,13 @@ Run from the repository root with the existing environment.
 OMP_NUM_THREADS=1 .venv/bin/python -m pytest -q
 .venv/bin/python scripts/prepare_review.py image-attributes-prepare
 .venv/bin/python scripts/prepare_review.py image-attributes-collect local_data/annotations/image_attributes --answers <exported JSON files>
+```
+
+Reproduction (owner-local, about 45 minutes with both options): every model-free stage is regenerated from the canonical upstream artifacts into the dedicated folder and compared with its canonical output. Feature extraction is not rerun; its parity check is the evidence for that step.
+
+```sh
+.venv/bin/python scripts/reproduce.py --scratch outputs/m2/reproduction --include-holdout --include-learned
+.venv/bin/python scripts/demo_pair.py --pair-id HOLDOUT_foe_carpaths_DIFF_00770
 ```
 
 The four labelling sessions are prepared under `local_data/annotations/image_attributes/sessions/session_{1..4}/index.html`. Real model loading, inference and training are run by the owner locally from supplied commands.
