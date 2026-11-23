@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -466,7 +468,7 @@ def _posed_rows(rows):
     return posed
 
 
-def test_cli_writes_both_outputs_and_refuses_to_overwrite(tmp_path, capsys):
+def test_cli_writes_both_outputs_and_refuses_to_overwrite(tmp_path, capsys, monkeypatch):
     world = tps._make_world(tmp_path / "world")
     posed = tmp_path / "posed.csv"
     tps._write_metadata(posed, _posed_rows(world["rows"]))
@@ -498,9 +500,13 @@ def test_cli_writes_both_outputs_and_refuses_to_overwrite(tmp_path, capsys):
     output = tmp_path / "side_estimator"
     arguments = ["--plan", str(plan_path), "--features", str(folder), "--labels", str(labels_path),
                  "--targets", str(targets_path), "--provider", str(posed), "--output", str(output)]
+    monkeypatch.setattr(se, "adoption_status", lambda _lower_bound: se.ADOPTED)
     assert script.main(arguments) == 0
     report = json.loads((output / "report.json").read_text(encoding="utf-8"))
-    predictions = json.loads((output / "predictions.json").read_text(encoding="utf-8"))
+    predictions_path = output / "predictions.json"
+    predictions = json.loads(predictions_path.read_text(encoding="utf-8"))
+    report_bytes = (output / "report.json").read_bytes()
+    predictions_bytes = predictions_path.read_bytes()
     assert report["schema_version"] == se.REPORT_SCHEMA
     assert report["status"] == se.STATUS
     assert report["weak_labels"]["candidates"] == len([i for i in fit if i not in labels])
@@ -512,6 +518,59 @@ def test_cli_writes_both_outputs_and_refuses_to_overwrite(tmp_path, capsys):
 
     with pytest.raises(SystemExit):
         script.main(arguments)
+    capsys.readouterr()
+
+    checkpoint = output / "checkpoint.npz"
+    assert script.main([*arguments, "--save-checkpoint"]) == 0
+    saved = checkpoint.read_bytes()
+    assert saved
+    with pytest.raises(SystemExit) as refused:
+        script.main([*arguments, "--save-checkpoint"])
+    assert refused.value.code != 0
+    assert "refusing to overwrite existing output" in capsys.readouterr().err
+    assert checkpoint.read_bytes() == saved
+
+    verify_arguments = ["--plan", str(plan_path), "--features", str(folder), "--provider", str(posed),
+                        "--output", str(output), "--verify-checkpoint"]
+    assert script.main(verify_arguments) == 0
+    verification = json.loads(capsys.readouterr().out)
+    assert set(verification) == {"images", "max_absolute_difference", "predictions_sha256_matches"}
+    assert verification["images"] == len(plan["images"])
+    assert max(verification["max_absolute_difference"].values()) <= se.ADOPTED_HEAD_TOLERANCE
+    assert verification["predictions_sha256_matches"] is True
+    assert (output / "report.json").read_bytes() == report_bytes
+    assert predictions_path.read_bytes() == predictions_bytes
+
+    alternate_checkpoint = tmp_path / "checkpoint_override.npz"
+    assert script.main([*arguments, "--save-checkpoint", "--checkpoint", str(alternate_checkpoint)]) == 0
+    assert json.loads(capsys.readouterr().out)["checkpoint"] == str(alternate_checkpoint.resolve())
+    verify_override = [*verify_arguments, "--checkpoint", str(alternate_checkpoint)]
+    assert script.main(verify_override) == 0
+    assert json.loads(capsys.readouterr().out)["predictions_sha256_matches"] is True
+    with np.load(alternate_checkpoint, allow_pickle=False) as archive:
+        arrays = {key: archive[key].copy() for key in archive.files}
+    arrays["side_weights"][:, 0] += 0.5
+    np.savez_compressed(alternate_checkpoint, **arrays)
+    assert script.main(verify_override) == 1
+    probability_mismatch = json.loads(capsys.readouterr().out)
+    assert probability_mismatch["predictions_sha256_matches"] is True
+    assert max(probability_mismatch["max_absolute_difference"].values()) > se.ADOPTED_HEAD_TOLERANCE
+
+    (output / "predictions.json").write_text(json.dumps({**predictions, "status": "CHANGED"}), encoding="utf-8")
+    assert script.main(verify_arguments) == 1
+    hash_mismatch = json.loads(capsys.readouterr().out)
+    assert hash_mismatch["predictions_sha256_matches"] is False
+    assert max(hash_mismatch["max_absolute_difference"].values()) == 0.0
+
+    changed_predictions = copy.deepcopy(predictions)
+    visibility = changed_predictions["predictions"][0]["visibility_probabilities"]
+    most_likely = max(visibility, key=visibility.get)
+    visibility[most_likely] -= 1e-3
+    predictions_path.write_text(json.dumps(changed_predictions), encoding="utf-8")
+    assert script.main(verify_arguments) == 1
+    prediction_mismatch = json.loads(capsys.readouterr().out)
+    assert prediction_mismatch["predictions_sha256_matches"] is False
+    assert prediction_mismatch["max_absolute_difference"]["visibility"] == pytest.approx(1e-3)
 
 
 def _cross_fit(world, labels_doc=None):
@@ -561,3 +620,97 @@ def test_cross_fit_refuses_predictions_that_were_not_adopted():
             plan=world["plan"], feature_sets=world["feature_sets"], mask_texts=world["mask_texts"],
             pose_texts=world["pose_texts"], labels_doc=world["labels_doc"],
             predictions_doc={"schema_version": se.PREDICTIONS_SCHEMA, "adoption_status": se.NOT_ADOPTED})
+
+
+@pytest.fixture(scope="module")
+def adopted_synthetic():
+    world = _toy_world()
+    for index, label in enumerate(world["labels_doc"]["labels"].values()):
+        label["visibility"] = se.VISIBILITY_CLASSES[index % 3]
+        label["flank"] = se.FLANK_CLASSES[index % 2]
+    fit_ids = sorted(image for image, record in world["plan"]["images"].items() if record["role"] == "FIT")
+    world["labels_doc"]["labels"][fit_ids[-1]]["visibility"] = "UNKNOWN"
+    report, predictions = _estimate(world)
+    assert report["training_rows"]["visibility"]["human"] == len(fit_ids) - 1
+    heads = se.adopted_heads(
+        plan=world["plan"], feature_sets=world["feature_sets"], mask_texts=world["mask_texts"],
+        pose_texts=world["pose_texts"], labels_doc=world["labels_doc"], predictions_doc=predictions,
+    )
+    return world, predictions, heads
+
+
+def test_adopted_heads_predict_side_visibility_and_flank_from_the_adopted_estimate(adopted_synthetic):
+    world, predictions, heads = adopted_synthetic
+    assert predictions["adoption_status"] == se.ADOPTED
+    assert set(heads) == {"feature_set", "side", "visibility", "flank", "sources"}
+
+    image_ids = sorted(world["plan"]["images"])
+    fits = {head: heads[head] for head in ("side", "visibility", "flank")}
+    features = se.feature_matrix(heads["feature_set"], image_ids, heads["sources"])
+    side = se.predict_proba(fits["side"], features)
+    visibility = se.predict_proba(fits["visibility"], features)
+    flank = se.predict_proba(fits["flank"], features)
+    records = se.predict_with_checkpoint(fits, heads["feature_set"], image_ids, heads["sources"])
+    assert len(records) == len(predictions["predictions"])
+    for row, (actual, expected) in enumerate(zip(records, predictions["predictions"], strict=True)):
+        assert actual["image_id"] == expected["image_id"]
+        assert actual["status"] == se.STATUS == predictions["status"]
+        assert set(actual) == {"image_id", "side_probabilities", "visibility_probabilities",
+                               "flank_yes_probability", "status"}
+        assert actual["side_probabilities"] == dict(zip(se.SIDE_CLASSES, side[row], strict=True))
+        assert actual["visibility_probabilities"] == dict(zip(se.VISIBILITY_CLASSES, visibility[row], strict=True))
+        assert actual["flank_yes_probability"] == flank[row, se.FLANK_CLASSES.index("YES")]
+        assert actual["side_probabilities"] == pytest.approx(expected["side_probabilities"], abs=1e-6)
+        assert actual["visibility_probabilities"] == pytest.approx(expected["visibility_probabilities"], abs=1e-6)
+        assert actual["flank_yes_probability"] == pytest.approx(expected["flank_yes_probability"], abs=1e-6)
+
+
+def test_adopted_heads_reject_one_changed_visibility_probability(adopted_synthetic):
+    world, predictions, _ = adopted_synthetic
+    perturbed = copy.deepcopy(predictions)
+    visibility = perturbed["predictions"][0]["visibility_probabilities"]
+    visibility[max(visibility, key=visibility.get)] -= 1e-3
+    with pytest.raises(ValueError, match="do not reproduce"):
+        se.adopted_heads(
+            plan=world["plan"], feature_sets=world["feature_sets"], mask_texts=world["mask_texts"],
+            pose_texts=world["pose_texts"], labels_doc=world["labels_doc"], predictions_doc=perturbed,
+        )
+
+
+def test_checkpoint_round_trip_preserves_exact_predictions_and_validates_npz_schema(tmp_path, adopted_synthetic):
+    world, predictions, heads = adopted_synthetic
+    image_ids = sorted(world["plan"]["images"])
+    features = se.feature_matrix(heads["feature_set"], image_ids, heads["sources"])
+    predictions_sha256 = hashlib.sha256(
+        json.dumps(predictions, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    caller_metadata = {"pipeline": "synthetic-test", "inputs": {"fixture": "toy-world"}}
+    checkpoint = tmp_path / "checkpoint.npz"
+    se.save_checkpoint(checkpoint, heads, predictions_sha256=predictions_sha256, metadata=caller_metadata)
+
+    with np.load(checkpoint, allow_pickle=False) as archive:
+        metadata_doc = json.loads(str(archive["metadata"].item()))
+        assert archive["metadata"].shape == ()
+        assert metadata_doc["schema_version"] == se.CHECKPOINT_SCHEMA
+        assert metadata_doc["predictions_sha256"] == predictions_sha256
+        assert metadata_doc["metadata"] == caller_metadata
+
+    loaded_fits, metadata = se.load_checkpoint(checkpoint)
+    assert metadata["metadata"] == caller_metadata
+    for head in ("side", "visibility", "flank"):
+        np.testing.assert_array_equal(se.predict_proba(loaded_fits[head], features),
+                                      se.predict_proba(heads[head], features))
+
+    with np.load(checkpoint, allow_pickle=False) as archive:
+        arrays = {key: archive[key].copy() for key in archive.files}
+    invalid_schema = tmp_path / "wrong_schema.npz"
+    wrong_metadata = {**metadata_doc, "schema_version": "invalid"}
+    np.savez_compressed(invalid_schema, **{**arrays, "metadata": np.asarray(json.dumps(wrong_metadata))})
+    with pytest.raises(ValueError, match="checkpoint schema must be"):
+        se.load_checkpoint(invalid_schema)
+
+    missing_array = tmp_path / "missing_array.npz"
+    incomplete = {key: value for key, value in arrays.items() if key != "side_weights"}
+    np.savez_compressed(missing_array, **incomplete)
+    with pytest.raises(ValueError, match="checkpoint is missing side_weights"):
+        se.load_checkpoint(missing_array)

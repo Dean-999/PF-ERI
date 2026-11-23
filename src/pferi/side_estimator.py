@@ -6,19 +6,22 @@ visibility and flank (human labels only). The feature set and the side regulariz
 identity-grouped 5-fold cross-validation on FIT human labels. TUNE labels are used only for the single test
 evaluation, the pair-level check and the report.
 
-Pure functions only: estimate_sides takes already-loaded inputs. The CLI (scripts/estimate_sides.py) loads the
+estimate_sides takes already-loaded inputs. The CLI (scripts/estimate_sides.py) loads the
 plan, features, masks, poses and labels, and adds provenance. Outputs are DERIVED_ESTIMATE values and never
 contain human labels.
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import math
+import os
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -29,12 +32,14 @@ from pferi.p1_check import (
     DEFAULT_REPLICATES, DEFAULT_SEED, INTERVAL_PERCENTILES, LIMITED, OPPOSITE_FLANK, SAME_FLANK, UNKNOWN,
     pair_category, pigeonhole_weights, validate_labels, validate_targets,
 )
+from pferi.pair_scoring import _atomic_write_npz
 
 
 METHOD = "pferi.side_estimator.s1"
 METHOD_VERSION = "pferi.side_estimator_method.1"
 REPORT_SCHEMA = "pferi.side_estimator_report.1"
 PREDICTIONS_SCHEMA = "pferi.side_estimator_predictions.1"
+CHECKPOINT_SCHEMA = "pferi.side_estimator_checkpoint.1"
 STATUS = "DERIVED_ESTIMATE"
 SEED = DEFAULT_SEED
 REPLICATES = DEFAULT_REPLICATES
@@ -49,6 +54,7 @@ SIDE_CLASSES = ("LEFT", "RIGHT", "FRONT", "REAR", "OTHER")
 LATERAL_SIDES = ("LEFT", "RIGHT")
 VISIBILITY_CLASSES = ("MOST", "PARTIAL", "MINIMAL")
 FLANK_CLASSES = ("YES", "NO")
+HEAD_CLASSES = {"side": SIDE_CLASSES, "visibility": VISIBILITY_CLASSES, "flank": FLANK_CLASSES}
 PAIR_CATEGORIES = (SAME_FLANK, OPPOSITE_FLANK, LIMITED)
 FEATURE_DIMENSIONS = {"silhouette": 256, "dino": 768, "miewid": 2152, "all": 3176}
 FEATURE_SETS = tuple(FEATURE_DIMENSIONS)
@@ -610,11 +616,8 @@ class _TrainingData:
     flank_target: np.ndarray
 
 
-def _training_data(images: Mapping[str, Mapping[str, Any]], image_ids: Sequence[str],
-                   feature_sets: Mapping[str, Mapping[str, np.ndarray]], mask_texts: Mapping[str, str],
-                   pose_texts: Mapping[str, str], labels: Mapping[str, Mapping[str, str]],
-                   seed: int) -> _TrainingData:
-    """Feature sources, FIT identity folds and the three head targets, shared by S1 and its cross-fit."""
+def _image_inputs(image_ids: Sequence[str], feature_sets: Mapping[str, Mapping[str, np.ndarray]],
+                  mask_texts: Mapping[str, str], pose_texts: Mapping[str, str]) -> tuple[dict, dict, dict]:
     silhouettes = {image: silhouette_feature(decode_mask(mask_texts[image])) for image in image_ids}
     points = {image: parse_pose(pose_texts[image]) for image in image_ids}
     bboxes = {image: bbox for image, (_, bbox) in silhouettes.items()}
@@ -622,6 +625,15 @@ def _training_data(images: Mapping[str, Mapping[str, Any]], image_ids: Sequence[
         "silhouette": {image: vector for image, (vector, _) in silhouettes.items()},
         "dino": feature_sets["dino"], "miewid": feature_sets["miewid"],
     }
+    return sources, points, bboxes
+
+
+def _training_data(images: Mapping[str, Mapping[str, Any]], image_ids: Sequence[str],
+                   feature_sets: Mapping[str, Mapping[str, np.ndarray]], mask_texts: Mapping[str, str],
+                   pose_texts: Mapping[str, str], labels: Mapping[str, Mapping[str, str]],
+                   seed: int) -> _TrainingData:
+    """Feature sources, FIT identity folds and the three head targets, shared by S1 and its cross-fit."""
+    sources, points, bboxes = _image_inputs(image_ids, feature_sets, mask_texts, pose_texts)
     fit_ids = [image for image in image_ids if images[image]["role"] == FIT_ROLE]
     folds_by_identity = identity_folds((images[image]["identity"] for image in fit_ids), seed)
     folds = np.asarray([folds_by_identity[images[image]["identity"]] for image in fit_ids], dtype=int)
@@ -909,16 +921,11 @@ ADOPTED_HEAD_TOLERANCE = 1e-6
 def adopted_heads(*, plan: Mapping[str, Any], feature_sets: Mapping[str, Mapping[str, np.ndarray]],
                   mask_texts: Mapping[str, str], pose_texts: Mapping[str, str], labels_doc: Mapping[str, Any],
                   predictions_doc: Mapping[str, Any]) -> dict[str, Any]:
-    """Side and flank heads refitted as estimate_sides fits them, on all FIT training rows with the adopted feature
-    set and lambdas, with the feature sources they read (PRD "Q2 protocol", learned gates).
-
-    The refit must reproduce predictions_doc: for every planned image the side probabilities and the flank
-    probability must agree within ADOPTED_HEAD_TOLERANCE, otherwise ValueError is raised.
-    """
+    """Refit all three heads on FIT and check that they reproduce the adopted probabilities."""
     if predictions_doc.get("schema_version") != PREDICTIONS_SCHEMA:
         raise ValueError(f"predictions schema must be {PREDICTIONS_SCHEMA!r}")
     if predictions_doc.get("adoption_status") != ADOPTED:
-        raise ValueError("S1 predictions are not adopted; the learned gates have no adopted heads")
+        raise ValueError("S1 predictions are not adopted")
     images = plan["images"]
     image_ids = sorted(images)
     _require_coverage(image_ids, {
@@ -931,24 +938,126 @@ def adopted_heads(*, plan: Mapping[str, Any], feature_sets: Mapping[str, Mapping
     lambdas = predictions_doc["chosen_lambda"]
     features = feature_matrix(feature_set, data.fit_ids, data.sources)
     side_trainable = data.side_target >= 0
+    visibility_trainable = data.visibility_target >= 0
     flank_trainable = data.flank_target >= 0
     side_fit = fit_multinomial(features[side_trainable], data.side_target[side_trainable],
                                training_weights(data.is_weak[side_trainable]), n_classes=len(SIDE_CLASSES),
                                lam=float(lambdas["side"]))
+    visibility_fit = fit_multinomial(features[visibility_trainable], data.visibility_target[visibility_trainable],
+                                     np.ones(int(visibility_trainable.sum())), n_classes=len(VISIBILITY_CLASSES),
+                                     lam=float(lambdas["visibility"]))
     flank_fit = fit_multinomial(features[flank_trainable], data.flank_target[flank_trainable],
                                 np.ones(int(flank_trainable.sum())), n_classes=len(FLANK_CLASSES),
                                 lam=float(lambdas["flank"]))
-    side_probability = _predict_all(side_fit, feature_set, image_ids, data.sources)
-    flank_probability = _predict_all(flank_fit, feature_set, image_ids, data.sources)
-    recorded = {record["image_id"]: record for record in predictions_doc["predictions"]}
-    for row, image in enumerate(image_ids):
-        if image not in recorded:
-            raise ValueError(f"S1 predictions hold no record for planned image {image}")
-        record = recorded[image]
-        side_gap = max(abs(record["side_probabilities"][side] - side_probability[row, column])
-                       for column, side in enumerate(SIDE_CLASSES))
-        flank_gap = abs(record["flank_yes_probability"] - flank_probability[row, 0])
-        if max(side_gap, flank_gap) > ADOPTED_HEAD_TOLERANCE:
-            raise ValueError(f"refitted heads do not reproduce the adopted prediction of {image}: "
-                             f"side gap {side_gap:.3g}, flank gap {flank_gap:.3g}")
-    return {"feature_set": feature_set, "side": side_fit, "flank": flank_fit, "sources": data.sources}
+    fits = {"side": side_fit, "visibility": visibility_fit, "flank": flank_fit}
+    records = predict_with_checkpoint(fits, feature_set, image_ids, data.sources)
+    differences = prediction_differences(records, predictions_doc["predictions"])
+    if max(differences.values()) > ADOPTED_HEAD_TOLERANCE:
+        raise ValueError(f"refitted heads do not reproduce the adopted predictions: {differences}")
+    return {**fits, "feature_set": feature_set, "sources": data.sources}
+
+
+def save_checkpoint(path: Path, heads: Mapping[str, Any], *, predictions_sha256: str,
+                    metadata: Mapping[str, Any]) -> None:
+    """Write the three verified heads and their provenance as one atomic NumPy archive."""
+    feature_set = heads["feature_set"]
+    document = {
+        "schema_version": CHECKPOINT_SCHEMA,
+        "method": METHOD,
+        "method_version": METHOD_VERSION,
+        "feature_set": feature_set,
+        "feature_dimensions": FEATURE_DIMENSIONS[feature_set],
+        "class_names": HEAD_CLASSES,
+        "predictions_sha256": predictions_sha256,
+        "metadata": dict(metadata),
+    }
+    arrays = {
+        f"{head}_{field.name}": np.asarray(getattr(heads[head], field.name))
+        for head in HEAD_CLASSES for field in fields(MultinomialFit)
+    }
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        # Keep the overwrite check and atomic replacement together for concurrent saves.
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        if os.path.lexists(path):
+            raise FileExistsError(f"refusing to overwrite existing output: {path}")
+        _atomic_write_npz(path, metadata=np.asarray(json.dumps(document, allow_nan=False)), **arrays)
+    finally:
+        os.close(directory)
+
+
+def load_checkpoint(path: Path) -> tuple[dict[str, MultinomialFit], dict[str, Any]]:
+    """Read a checkpoint with NumPy's pickle support disabled."""
+    try:
+        with np.load(path, allow_pickle=False) as archive:
+            document = json.loads(archive["metadata"].item())
+            if not isinstance(document, dict) or document.get("schema_version") != CHECKPOINT_SCHEMA:
+                raise ValueError(f"checkpoint schema must be {CHECKPOINT_SCHEMA!r}")
+            feature_set = document["feature_set"]
+            dimension = FEATURE_DIMENSIONS.get(feature_set) if isinstance(feature_set, str) else None
+            if (document["method"] != METHOD or document["method_version"] != METHOD_VERSION
+                    or dimension is None or document["feature_dimensions"] != dimension
+                    or document["class_names"] != {head: list(names) for head, names in HEAD_CLASSES.items()}):
+                raise ValueError("checkpoint metadata does not match the S1 method")
+            if not isinstance(document["predictions_sha256"], str) or not isinstance(document["metadata"], dict):
+                raise ValueError("invalid checkpoint provenance")
+            fits = {}
+            for head, names in HEAD_CLASSES.items():
+                values = {field.name: archive[f"{head}_{field.name}"] for field in fields(MultinomialFit)}
+                for name in ("n_classes", "lam", "converged", "iterations", "rows"):
+                    values[name] = values[name].item()
+                present = values["present"]
+                if (not isinstance(values["n_classes"], int) or values["n_classes"] != len(names)
+                        or present.ndim != 1 or not present.size
+                        or present.dtype.kind not in "iu" or np.any(present < 0) or np.any(present >= len(names))
+                        or values["weights"].shape != (dimension, present.size)
+                        or values["bias"].shape != (present.size,)
+                        or values["mean"].shape != (dimension,) or values["scale"].shape != (dimension,)):
+                    raise ValueError(f"checkpoint arrays have invalid dimensions or classes for {head}")
+                fits[head] = MultinomialFit(**values)
+    except KeyError as error:
+        raise ValueError(f"checkpoint is missing {error.args[0]}") from error
+    return fits, document
+
+
+def predict_with_checkpoint(fits: Mapping[str, MultinomialFit], feature_set: str, image_ids: Sequence[str],
+                            sources: Mapping[str, Mapping[str, np.ndarray]]) -> list[dict[str, Any]]:
+    """Predict per-image derived evidence in input order."""
+    if len(image_ids) == 0:
+        return []
+    probabilities = {head: _predict_all(fits[head], feature_set, image_ids, sources) for head in HEAD_CLASSES}
+    return [
+        {
+            "image_id": image,
+            "status": STATUS,
+            "side_probabilities": dict(zip(SIDE_CLASSES, probabilities["side"][row].tolist())),
+            "visibility_probabilities": dict(zip(VISIBILITY_CLASSES, probabilities["visibility"][row].tolist())),
+            "flank_yes_probability": float(probabilities["flank"][row, 0]),
+        }
+        for row, image in enumerate(image_ids)
+    ]
+
+
+def prediction_differences(records: Sequence[Mapping[str, Any]],
+                           reference: Sequence[Mapping[str, Any]]) -> dict[str, float]:
+    """Return the largest absolute probability difference per head over the planned images."""
+    recorded = {record["image_id"]: record for record in reference}
+    if len(recorded) != len(reference) or recorded.keys() != {record["image_id"] for record in records}:
+        raise ValueError("S1 prediction records must cover every planned image exactly once")
+    differences = dict.fromkeys(HEAD_CLASSES, 0.0)
+    for record in records:
+        expected = recorded[record["image_id"]]
+        gaps = {
+            "side": [abs(record["side_probabilities"][name] - expected["side_probabilities"][name])
+                     for name in SIDE_CLASSES],
+            "visibility": [abs(record["visibility_probabilities"][name] - expected["visibility_probabilities"][name])
+                           for name in VISIBILITY_CLASSES],
+            "flank": [abs(record["flank_yes_probability"] - expected["flank_yes_probability"])],
+        }
+        for head, values in gaps.items():
+            if not all(map(math.isfinite, values)):
+                raise ValueError(f"non-finite {head} probability for {record['image_id']}")
+            differences[head] = max(differences[head], *values)
+    return differences

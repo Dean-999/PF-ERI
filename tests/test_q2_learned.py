@@ -473,7 +473,7 @@ def test_adopted_heads_reproduce_the_adopted_predictions_and_refuse_a_perturbed_
         pose_texts=world["pose_texts"], labels_doc=world["labels_doc"], predictions_doc=predictions,
     )
     assert heads["feature_set"] == predictions["chosen_feature_set"]
-    assert set(heads) == {"feature_set", "side", "flank", "sources"}
+    assert set(heads) == {"feature_set", "side", "visibility", "flank", "sources"}
     perturbed = copy.deepcopy(predictions)
     perturbed["predictions"][0]["flank_yes_probability"] += 1e-3
     with pytest.raises(ValueError, match="do not reproduce"):
