@@ -379,3 +379,14 @@ def test_cli_records_verification_failure_after_prior_artifact_generation(tmp_pa
     assert [stage["status"] for stage in manifest["stages"]] == ["PASS", "FAILED"]
     assert manifest["artifacts"][0]["status"] == "MATCH"
     assert manifest["overall_status"] == "NOT_REPRODUCED"
+
+
+def test_reproduce_refuses_scratch_inside_outputs_other_than_the_dedicated_folder():
+    other = ROOT / "outputs" / "m2" / "q1"
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--scratch", str(other), "--allow-dirty"],
+        cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "outputs/m2/reproduction or outside outputs and local_data" in result.stderr
+    assert not (other / "manifest.json").exists()

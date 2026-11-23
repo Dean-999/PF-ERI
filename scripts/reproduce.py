@@ -113,6 +113,9 @@ def _pipeline(scratch: Path, include_holdout: bool, include_learned: bool):
     return stages, skipped, learned_inputs
 
 
+DEDICATED_SCRATCH = "outputs/m2/reproduction"
+
+
 def _git(*args: str) -> str:
     return subprocess.check_output(["git", "--no-optional-locks", *args], cwd=ROOT, text=True).strip()
 
@@ -127,10 +130,13 @@ def main(argv=None) -> int:
 
     requested = args.scratch.absolute()
     scratch = requested.resolve()
+    # The one location inside outputs is the dedicated reproduction folder, whose manifest is the R6 record.
+    dedicated = (ROOT / DEDICATED_SCRATCH).resolve()
     for name in ("outputs", "local_data"):
         protected = ROOT / name
-        if requested.is_relative_to(protected) or scratch.is_relative_to(protected.resolve()):
-            parser.error("scratch folder must be outside outputs and local_data")
+        inside = requested.is_relative_to(protected) or scratch.is_relative_to(protected.resolve())
+        if inside and scratch != dedicated:
+            parser.error(f"scratch folder must be {DEDICATED_SCRATCH} or outside outputs and local_data")
     if scratch.exists() and (not scratch.is_dir() or any(scratch.iterdir())):
         parser.error(f"scratch folder is not empty or is not a directory: {scratch}")
     commit = _git("rev-parse", "HEAD")
