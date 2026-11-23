@@ -8,9 +8,10 @@ The active project remains at task/construct/data-role qualification (R1, stage 
 
 ## Q2 pair-level gate comparison on HOLDOUT
 
-**Disposition (2026-11-22, America/New_York): LIMIT_VIOLATED.** The primary category-conditional gate (d) did not hold the false-merge limit on HOLDOUT. Its observed rate was 0.089 [0.057, 0.129]; the interval's lower bound exceeds 0.05, which decides the status under the [frozen Q2 protocol](prd.md#failure-decomposition-and-pair-level-evidence-gate). Every gate that covered more than (a) also overshot the limit; (a) itself was at 0.061. The run used 21,752 HOLDOUT main pairs from 165 identities and 2,000 replicates at commit 73d3585, with config SHA256 bd4aefb0… and input manifest SHA256 b720b3c3….
-- [HOLDOUT report](../outputs/m2/q2/HOLDOUT.json): SHA256 5ed57d285da6392f0d012273153b67e1527d76cdc9b70440dee8c04d686206c7.
-- [TUNE development report](../outputs/m2/q2/TUNE.json): 6f42143e….
+**Disposition (2026-11-22, America/New_York): LIMIT_VIOLATED.** The primary category-conditional gate (d) did not hold the false-merge limit on HOLDOUT. Its observed rate was 0.089 [0.057, 0.129]; the interval's lower bound exceeds 0.05, which decides the status under the [frozen Q2 protocol](prd.md#failure-decomposition-and-pair-level-evidence-gate). Every gate that covered more than (a) also overshot the limit; (a) itself was at 0.061. The run used 21,752 HOLDOUT main pairs from 165 identities and 2,000 replicates, with config SHA256 bd4aefb0… and input manifest SHA256 b720b3c3….
+- [HOLDOUT report](../outputs/m2/q2/HOLDOUT.json): SHA256 6d633f1123dadeba3b85d7d51280ddd03f7f653b7c4c72f8499721d927c685cd.
+- [TUNE development report](../outputs/m2/q2/TUNE.json): 4b4cccf8….
+- **Interval correction (2026-11-22).** The first HOLDOUT report (SHA256 5ed57d28…, commit 73d3585; TUNE 6f42143e…) computed bootstrap coverage as accepted weight over total weight. In a two-way pigeonhole replicate, a same-identity pair weighs m[a]², with expectation about 2, whereas a different-identity pair weighs m[a]·m[b], with expectation 1. The weight ratio on TUNE was 2.03. Coverage intervals and coverage-difference intervals were therefore shifted toward same-identity coverage. Replicates now use the mean of the two class coverages, which is the PRD definition for the 1:1 design. Point estimates, rules, false-merge and false-split rates and their intervals, and the status are unchanged. Both reports were regenerated before the fix was committed, so they name commit a9873a0. The code that produced them is q2_gate.py with SHA256 3b7c2084…, committed unchanged immediately after.
 - [Learned fits](../outputs/m2/q2/learned.json): 10a7ea86…. Their config SHA256 is d8fd5835…, and the file holds 38 fits, all (f) fits OPTIMIZED.
 - [Out-of-fold S1 predictions for FIT](../outputs/m2/side_estimator/fit_out_of_fold.json): 15 fits, all converged.
 
@@ -28,29 +29,29 @@ The active project remains at task/construct/data-role qualification (R1, stage 
 
 | HOLDOUT, frozen TUNE rules | Coverage | False-merge rate | False-split rate |
 | --- | ---: | ---: | ---: |
-| (a) matcher confidence | 0.076 [0.071, 0.115] | 0.061 [0.022, 0.115] | 0.092 [0.054, 0.149] |
+| (a) matcher confidence | 0.076 [0.062, 0.095] | 0.061 [0.022, 0.115] | 0.092 [0.054, 0.149] |
 | (b) weaker sharpness filter | INFEASIBLE, 0 | — | — |
 | (c) weaker flank filter | INFEASIBLE, 0 | — | — |
-| (c′) identifiability-conditional calibration | 0.052 [0.047, 0.085] | 0.065 [0.016, 0.133] | 0.033 [0.015, 0.064] |
-| (d) category-conditional calibration (primary) | 0.138 [0.123, 0.182] | 0.089 [0.057, 0.129] | 0.073 [0.045, 0.110] |
-| (e) learned pair gate, evidence-supervised | 0.146 [0.129, 0.189] | 0.090 [0.057, 0.131] | 0.063 [0.037, 0.099] |
-| (f) learned risk comparator, end-to-end | 0.227 [0.177, 0.247] | 0.090 [0.066, 0.118] | 0.106 [0.058, 0.170] |
+| (c′) identifiability-conditional calibration | 0.052 [0.040, 0.069] | 0.065 [0.016, 0.133] | 0.033 [0.015, 0.064] |
+| (d) category-conditional calibration (primary) | 0.138 [0.115, 0.164] | 0.089 [0.057, 0.129] | 0.073 [0.045, 0.110] |
+| (e) learned pair gate, evidence-supervised | 0.146 [0.124, 0.175] | 0.090 [0.057, 0.131] | 0.063 [0.037, 0.099] |
+| (f) learned risk comparator, end-to-end | 0.227 [0.194, 0.264] | 0.090 [0.066, 0.118] | 0.106 [0.058, 0.170] |
 
 Intervals are two-way pigeonhole bootstrap intervals over identities. TUNE coverage at the same rules was 0.073, 0.051, 0.128, 0.135 and 0.189 for (a), (c′), (d), (e) and (f).
 
 - **Coverage differences, (d) minus each comparator.**
-  - Against (a): 0.061 [0.048, 0.072].
-  - Against (c′): 0.086 [0.073, 0.101].
-  - Against (f): −0.090 [−0.095, −0.020].
-  - Against (e): −0.008 [−0.013, −0.000].
-  - Per source, (d) exceeds (a) and (c′) and falls below (f) in foe_bohemia, foe_carpaths and snpa. In 0.2% of replicates the all-positive conclusion against the decision comparators reverses.
+  - Against (a): 0.061 [0.048, 0.076].
+  - Against (c′): 0.086 [0.072, 0.100].
+  - Against (f): −0.090 [−0.123, −0.052].
+  - Against (e): −0.008 [−0.015, −0.002].
+  - Per source, (d) exceeds (a) and (c′) and falls below (f) in foe_bohemia, foe_carpaths and snpa. In 0.0% of replicates the all-positive conclusion against the decision comparators reverses.
   - These differences are not at matched error rates: (d) accepted more false merges than (a).
 - **Descriptive oracle comparison.** The rule of each method was chosen on HOLDOUT itself, as the most permissive rule meeting both limits; this enters no decision. Coverage was 0.061 for (a), 0.063 for (c′), 0.116 for (d), 0.147 for (e) and 0.174 for (f). Ranking by evidence category nearly doubles the coverage of score-only ranking at the declared limits, but the end-to-end comparator ranks better still.
 - **P4 learning curve: SUPPORTED.** delta(fraction) is the mean over draws of coverage of (e) minus coverage of (f).
-  - At 25% of FIT identities, delta is 0.060 [0.046, 0.076].
-  - At 50%, it is −0.032 [−0.038, 0.025].
-  - At 100%, it is −0.081 [−0.089, −0.015].
-  - The statistic delta(0.25) − delta(1.0) is 0.142 [0.082, 0.145].
+  - At 25% of FIT identities, delta is 0.060 [0.047, 0.078].
+  - At 50%, it is −0.032 [−0.059, 0.000].
+  - At 100%, it is −0.081 [−0.114, −0.045].
+  - The statistic delta(0.25) − delta(1.0) is 0.142 [0.111, 0.171].
   - Evidence supervision gives the advantage with few error labels, and that advantage reverses with all 96 FIT identities, as P4 predicts. The TUNE development values were 0.057, −0.054 and 0.111.
 - **Trap strata (descriptive).**
 

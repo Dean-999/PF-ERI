@@ -398,15 +398,21 @@ def bootstrap_sums(matrix: np.ndarray, index_a: np.ndarray, index_b: np.ndarray,
     return sums
 
 
-def _rates(sums: np.ndarray, count: int) -> dict[str, np.ndarray]:
-    """Rates for each of count methods; sums has five columns per method, then total and same-identity weight."""
+def _rates(sums: np.ndarray, count: int, *, balanced: bool = False) -> dict[str, np.ndarray]:
+    """Rates for each of count methods; sums has five columns per method, then total and same-identity weight.
+
+    Coverage is accepted weight over total weight. With balanced=True, used for bootstrap replicates of a 1:1 role,
+    it is the mean of the two class coverages instead: the two are equal at the 1:1 point, but in a replicate a
+    same-identity pair weighs m[a]^2 (expectation about 2) and a different-identity pair m[a] * m[b] (expectation
+    1), so the pooled ratio would drift toward the same-identity coverage."""
     blocks = sums[..., : 5 * count].reshape(sums.shape[:-1] + (count, 5))
     total = sums[..., -2:-1]
     same_total = sums[..., -1:]
     accepted_, false_merge, accepted_different, false_split, accepted_same = (blocks[..., i] for i in range(5))
     with np.errstate(divide="ignore", invalid="ignore"):
+        balanced_coverage = 0.5 * (accepted_same / same_total + accepted_different / (total - same_total))
         return {
-            "coverage": accepted_ / total,
+            "coverage": balanced_coverage if balanced else accepted_ / total,
             "false_merge_rate": np.where(accepted_different > 0, false_merge / accepted_different, np.nan),
             "false_split_rate": np.where(accepted_same > 0, false_split / accepted_same, np.nan),
             "same_identity_coverage": accepted_same / same_total,
@@ -578,7 +584,7 @@ def evaluate_gates(*, tune: PairTable, evaluated: PairTable, methods: Mapping[st
 
     index_a, index_b, identity_count = _identity_codes(evaluated)
     rates = _rates(bootstrap_sums(_matrix(accept, evaluated, names), index_a, index_b, identity_count,
-                                  replicates=replicates, seed=seed), len(names))
+                                  replicates=replicates, seed=seed), len(names), balanced=True)
     column = {name: index for index, name in enumerate(names)}
     bootstrap_methods = {
         name: {metric: _interval_block(rates[metric][:, column[name]])
@@ -793,7 +799,7 @@ def learning_curve(learned: Mapping[str, Any], *, tune: PairTable, evaluated: Pa
     index_a, index_b, identity_count = _identity_codes(evaluated)
     sums = bootstrap_sums(_matrix(masks, evaluated, names), index_a, index_b, identity_count,
                           replicates=replicates, seed=seed)
-    replicate_coverage = _rates(sums, len(names))["coverage"]
+    replicate_coverage = _rates(sums, len(names), balanced=True)["coverage"]
     column = {name: index for index, name in enumerate(names)}
     point_coverage = {row["name"]: row["coverage"] for row in rows}
 

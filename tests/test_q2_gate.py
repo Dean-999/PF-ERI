@@ -512,3 +512,26 @@ def test_same_trap_mask_needs_a_shared_nonempty_trap():
               "e": {"trap_id": ""}}
     pairs = [{"image_a": "a", "image_b": "b"}, {"image_a": "a", "image_b": "c"}, {"image_a": "d", "image_b": "e"}]
     assert q2.same_trap_mask(pairs, images).tolist() == [True, False, False]
+
+
+def test_bootstrap_coverage_is_centred_when_class_coverages_differ():
+    # Same-identity pairs weigh m[a]^2 (mean about 2) and different-identity pairs m[a] * m[b] (mean 1), so a pooled
+    # accepted/total coverage drifts toward the same-identity coverage; the class mean does not.
+    count = 400
+    same = np.arange(count) % 2 == 0
+    table = q2.PairTable(
+        pair_id=np.array([f"p{index:04d}" for index in range(count)]), same=same,
+        score=np.where(same, ABOVE, BELOW), stratum=np.array(["snpa"] * count),
+        identity_a=np.array([f"I{index}" for index in range(count)]),
+        identity_b=np.array([f"I{index}" if same[index] else f"J{index}" for index in range(count)]),
+        category=np.zeros(count, dtype=int), weaker_flank=np.ones(count), weaker_sharpness=np.ones(count))
+    accept = same & (np.arange(count) % 4 == 0)  # same-identity coverage 0.5, different-identity coverage 0
+    index_a, index_b, identities = q2._identity_codes(table)
+    sums = q2.bootstrap_sums(q2._matrix({"m": accept}, table, ["m"]), index_a, index_b, identities,
+                             replicates=2000, seed=1)
+    coverage = q2._rates(sums, 1, balanced=True)["coverage"][:, 0]
+    pooled = q2._rates(sums, 1)["coverage"][:, 0]
+    assert float(np.mean(pooled)) > 0.3  # the pooled ratio drifts, which is why replicates use the class mean
+    point = q2._rates(q2._matrix({"m": accept}, table, ["m"]).sum(axis=0), 1)["coverage"][0]
+    assert point == pytest.approx(0.25)
+    assert abs(float(np.mean(coverage)) - 0.25) < 0.01
