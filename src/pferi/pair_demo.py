@@ -232,7 +232,7 @@ def _evidence(context: Context, image_a: str, image_b: str, probability: np.ndar
     }
 
 
-def _identity(context: Context, score: float, probability: np.ndarray) -> dict[str, Any]:
+def _identity(context: Context, score: float, probability: np.ndarray, *, score_source: str) -> dict[str, Any]:
     category = int(np.argmax(probability))
     proposal_same = score >= q2_gate.THRESHOLD
     same_probability = float(q2_gate.isotonic_predict(context.category_fits[category], np.array([score]))[0])
@@ -242,6 +242,7 @@ def _identity(context: Context, score: float, probability: np.ndarray) -> dict[s
     return {
         "matcher": MATCHER,
         "score": score,
+        "score_source": score_source,
         "threshold": q2_gate.THRESHOLD,
         "proposal": SAME if proposal_same else DIFFERENT,
         "pair_category": q2_gate.CATEGORIES[category],
@@ -254,8 +255,7 @@ def _identity(context: Context, score: float, probability: np.ndarray) -> dict[s
 
 def _reference(context: Context, image_a: str, image_b: str, main: Mapping[str, Any] | None,
                score: float | None, score_check: str | None, identity: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Benchmark reference: provider identities and roles from the plan, and the scored main pair if there is one.
-    Nothing here feeds the evidence or the identity result."""
+    """Report provider identities and roles, plus the score check for a scored main pair."""
     entries = {image: context.plan_images[image] for image in (image_a, image_b)}
     same = entries[image_a]["identity"] == entries[image_b]["identity"]
     main_block = None
@@ -273,7 +273,7 @@ def _reference(context: Context, image_a: str, image_b: str, main: Mapping[str, 
 
 
 def assess_pair(context: Context, image_a: str, image_b: str) -> dict[str, Any]:
-    """The pair record for two images. Inference reads only their features and adopted S1 estimates.
+    """Assess two images using adopted S1 estimates and the stored main-pair score or recomputed cosine.
 
     Any failure makes the status FAILED with evidence and identity null; the reference is still reported when both
     images are planned, and a score mismatch is itself a failure.
@@ -283,28 +283,32 @@ def assess_pair(context: Context, image_a: str, image_b: str) -> dict[str, Any]:
             SAME_IMAGE, f"both images are {image_a!r}; a pair needs two distinct images")],
             evidence=None, identity=None, reference=None)
     failures = [*_input_failures(context, image_a), *_input_failures(context, image_b)]
-    score = None
+    recomputed = None
     if image_a in context.features and image_b in context.features:
-        score = _pair_cosine(context.features[image_a], context.features[image_b])
+        recomputed = _pair_cosine(context.features[image_a], context.features[image_b])
     main = context.main_pairs.get(frozenset((image_a, image_b)))
+    stored = float(main["score"]) if main is not None else None
     score_check = None
-    if main is not None:
+    if stored is not None:
         score_check = SCORE_NOT_CHECKED
-        if score is not None:
-            stored = float(main["score"])
-            score_check = SCORE_CHECK_PASS if abs(score - stored) <= SCORE_TOLERANCE else SCORE_CHECK_FAIL
+        if recomputed is not None:
+            score_check = SCORE_CHECK_PASS if abs(recomputed - stored) <= SCORE_TOLERANCE else SCORE_CHECK_FAIL
             if score_check == SCORE_CHECK_FAIL:
-                failures.append(_failure(SCORE_MISMATCH, f"recomputed cosine {score!r} differs from the stored score "
-                                                         f"{stored!r} by more than {SCORE_TOLERANCE}"))
+                failures.append(_failure(
+                    SCORE_MISMATCH,
+                    f"recomputed cosine {recomputed!r} differs from the stored score {stored!r} "
+                    f"by more than {SCORE_TOLERANCE}",
+                ))
     identity = None
     evidence = None
     if not failures:
         probability = pair_probabilities(context.adopted[image_a].side, context.adopted[image_a].flank,
                                          context.adopted[image_b].side, context.adopted[image_b].flank)
         evidence = _evidence(context, image_a, image_b, probability)
-        identity = _identity(context, score, probability)
+        score = recomputed if stored is None else stored
+        identity = _identity(context, score, probability, score_source="RECOMPUTED" if stored is None else "STORED")
     in_plan = image_a in context.plan_images and image_b in context.plan_images
-    reference = _reference(context, image_a, image_b, main, score, score_check, identity) if in_plan else None
+    reference = _reference(context, image_a, image_b, main, recomputed, score_check, identity) if in_plan else None
     return _record(context, image_a, image_b, failures, evidence=evidence, identity=identity, reference=reference)
 
 

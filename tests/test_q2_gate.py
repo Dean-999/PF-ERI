@@ -5,6 +5,7 @@ import math
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -43,9 +44,11 @@ def _table(same, score, *, category=None, flank=None, sharpness=None, stratum=No
 
 def _random_posterior_world(rng, count):
     same = rng.random(count) < 0.5
-    proposal = same | (rng.random(count) < 0.25)
+    proposal_draw = rng.random(count)
+    proposal = np.where(same, proposal_draw >= 0.08, proposal_draw < 0.25)
     score = np.where(proposal, ABOVE, BELOW)
-    probability = np.clip(0.15 + 0.7 * same + 0.15 * rng.standard_normal(count), 0.0, 1.0)
+    signal_same = same & (proposal_draw >= 0.04)
+    probability = np.clip(0.15 + 0.7 * signal_same + 0.15 * rng.standard_normal(count), 0.0, 1.0)
     probability = np.round(probability, 1)
     values = np.where(proposal, probability, 1.0 - probability)
     return _table(same, score), values
@@ -130,12 +133,17 @@ def test_two_threshold_selection_matches_brute_force_including_tie_break(seed):
     assert int(q2.accepted(q2.POSTERIOR, rule, values, table).sum()) == count
 
 
-def test_random_worlds_contain_feasible_cases_so_the_brute_force_check_is_not_vacuous():
-    statuses = []
+def test_random_worlds_include_feasible_optima_that_accept_false_splits():
+    accepted_false_splits = []
     for seed in range(12):
         table, values = _random_posterior_world(np.random.default_rng(seed), 60)
-        statuses.append(q2.select_rule(q2.POSTERIOR, values, table)["status"])
-    assert statuses.count(q2.SELECTED) >= 6
+        optimum = _brute_two_thresholds(values, table)
+        if optimum is not None:
+            _, t_same, t_diff = optimum
+            accept = np.where(table.proposal_same, values >= t_same, values >= t_diff)
+            accepted_false_splits.append(int((accept & table.same & ~table.proposal_same).sum()))
+    assert len(accepted_false_splits) >= 6
+    assert any(accepted_false_splits)
 
 
 @pytest.mark.parametrize("seed", range(6))
@@ -160,6 +168,13 @@ def test_no_rule_meeting_both_limits_is_infeasible_and_accepts_nothing():
     rule = q2.select_rule(q2.POSTERIOR, values, table)
     assert rule["status"] == q2.INFEASIBLE
     assert not q2.accepted(q2.POSTERIOR, rule, values, table).any()
+
+
+@pytest.mark.parametrize("nonfinite", [np.nan, np.inf, -np.inf])
+def test_posterior_rule_rejects_nonfinite_values(nonfinite):
+    table = _table([True, False], [ABOVE, BELOW])
+    with pytest.raises(ValueError, match="posterior values must be finite"):
+        q2.select_rule(q2.POSTERIOR, np.array([1.0, nonfinite]), table)
 
 
 # Frozen rules and grouped calibration.
@@ -228,20 +243,40 @@ def test_risk_coverage_ranks_by_value_and_keeps_ceiling_of_retained_fraction():
     kept = {round(point["discard_fraction"], 2): point["kept_pairs"] for point in curves["points"]}
     assert (kept[0.0], kept[0.34], kept[0.67]) == (3, 2, 1)
     first, second = curves["points"][0], curves["points"][34]
-    # Rank order: p0001 (diff, proposed SAME), p0002 (same, proposed DIFF), p0000 (same, proposed SAME).
     assert first["false_merge_rate"] == pytest.approx(1.0)
     assert first["false_split_rate"] == pytest.approx(0.5)
     assert second["false_split_rate"] == pytest.approx(1.0)
-    assert curves["partial_area_false_split"] is None
+    assert curves["partial_area_false_split"] == pytest.approx(0.7825 / 0.95)
+
+
+def test_risk_coverage_ties_are_invariant_to_swapping_pair_ids_across_classes():
+    table = _table([True, False, True], [ABOVE, ABOVE, BELOW])
+    values = np.array([0.2, 0.5, 0.5])
+    swapped = replace(table, pair_id=table.pair_id[[0, 2, 1]])
+    assert q2.risk_coverage(table, values)["points"] == q2.risk_coverage(swapped, values)["points"]
+
+
+def test_risk_coverage_uses_fractional_counts_within_tied_and_unknown_blocks():
+    table = _table([True, False, True, True, False, False, True, False],
+                   [ABOVE, BELOW, BELOW, BELOW, ABOVE, ABOVE, BELOW, ABOVE])
+    curves = q2.risk_coverage(table, np.array([1.0, 1.0, 0.5, 0.5, 0.5, 0.5, np.nan, np.nan]))
+    assert curves["tie_rule"] == "PROPORTIONAL_COUNTS_WITHIN_TIES"
+    # Keeping 3 pairs adds a quarter of the four-pair tied block to two correctly proposed pairs.
+    # Keeping 7 pairs adds half of the two-pair UNKNOWN block to the six known pairs.
+    for percent, kept, rate in [(63, 3, 1 / 3), (13, 7, 5 / 7)]:
+        point = curves["points"][percent]
+        assert point["kept_pairs"] == kept
+        assert point["false_merge_rate"] == pytest.approx(rate)
+        assert point["false_split_rate"] == pytest.approx(rate)
 
 
 # Bootstrap weights.
 
-def test_bootstrap_weight_of_a_same_identity_pair_is_the_squared_multiplicity():
+def test_bootstrap_sums_count_each_within_identity_pair_once_per_draw():
     index_a = np.array([0, 0, 1])
     index_b = np.array([0, 1, 1])
     sums = q2.weighted_sums(np.array([3, 2]), index_a, index_b, np.eye(3))
-    assert sums.tolist() == pytest.approx([9.0, 6.0, 4.0])
+    assert sums.tolist() == pytest.approx([3.0, 6.0, 2.0])
     point = q2.weighted_sums(np.ones(2, dtype=int), index_a, index_b, np.eye(3))
     assert point.tolist() == pytest.approx(np.eye(3).sum(axis=0).tolist())
 
@@ -328,7 +363,8 @@ def _documents(specs):
     for index, pair in enumerate(pairs):
         plan_images[pair["image_a"]] = {"role": pair["role"], "trap_id": "t0"}
         plan_images[pair["image_b"]] = {"role": pair["role"], "trap_id": "t0" if index % 2 == 0 else "t1"}
-    plan = {"schema_version": PLAN_SCHEMA, "images": plan_images, "pairs": []}
+    plan = {"schema_version": PLAN_SCHEMA, "images": plan_images, "pairs": [],
+            "identity_roles": {pair[key]: pair["role"] for pair in pairs for key in ("identity_a", "identity_b")}}
     return {
         "plan": plan,
         "scores_doc": {"schema_version": SCORES_SCHEMA, "plan_sha256": plan_sha256(plan), "pairs": pairs},
@@ -405,19 +441,37 @@ def test_scores_from_another_plan_are_refused():
         _compare(documents)
 
 
+@pytest.mark.parametrize("consistent_key", ["identity_a", "identity_b"])
+def test_comparison_rejects_the_first_used_pair_with_an_identity_role_mismatch(consistent_key):
+    documents = _documents(_fit_specs() + _tune_specs())
+    pairs = documents["scores_doc"]["pairs"]
+    first, second = [pair for pair in pairs if pair["role"] == "FIT" and pair["identity_a"] != pair["identity_b"]][:2]
+    tune_identity = next(pair["identity_a"] for pair in pairs if pair["role"] == "TUNE")
+    for pair in (first, second):
+        pair["role"] = "TUNE"
+        pair[consistent_key] = tune_identity
+    # Row order governs the first error even when pair IDs sort differently.
+    pairs.reverse()
+    with pytest.raises(ValueError, match=rf"{second['pair_id']}.*identity_roles"):
+        _compare(documents)
+
+
 def test_holdout_rules_are_frozen_on_tune_and_oracle_is_reported_separately():
     specs = _fit_specs() + _tune_specs() + [
-        _spec("HOLDOUT", index % 3 == 0, ABOVE if index % 3 == 0 else BELOW, ("R", 0.4), ("L", 0.6))
+        _spec("HOLDOUT", index % 2 == 0, ABOVE if index % 2 == 0 or index == 1 else BELOW, ("R", 0.4), ("L", 0.6))
         for index in range(12)
     ]
     documents = _documents(specs)
     report = q2.compare_gates(**{key: value for key, value in documents.items() if key != "images"},
                               role="HOLDOUT", replicates=10)
     assert report["role"] == "HOLDOUT"
-    assert report["methods"]["d"]["oracle"]["rule"]["status"] in (q2.SELECTED, q2.INFEASIBLE)
-    assert report["methods"]["d"]["rule"] != {} and "tune_in_sample" in report["methods"]["d"]
-    assert report["advance"]["status"] in (q2.LIMIT_VIOLATED, q2.ADVANCE, q2.INCONCLUSIVE, q2.NO_ADVANTAGE,
-                                           q2.UNDEFINED)
+    primary = report["methods"]["d"]
+    assert primary["rule"] == _compare(documents)["methods"]["d"]["rule"]
+    assert primary["rule"]["status"] == q2.SELECTED
+    assert primary["oracle"]["rule"]["status"] == q2.INFEASIBLE
+    assert primary["evaluation"]["accepted_pairs"] == 12
+    assert primary["evaluation"]["false_merges"] == 1
+    assert primary["oracle"]["evaluation"]["accepted_pairs"] == 0
 
 
 # Command-line interface.
@@ -448,12 +502,11 @@ def _write_inputs(folder: Path, documents: dict) -> dict[str, Path]:
     return paths
 
 
-def _cli_arguments(paths: dict[str, Path], output: Path, role: str = "TUNE") -> list[str]:
-    return [sys.executable, str(SCRIPT), "--role", role, "--replicates", "5", "--output", str(output),
+def _cli_arguments(paths: dict[str, Path], output: Path) -> list[str]:
+    return [sys.executable, str(SCRIPT), "--role", "TUNE", "--replicates", "5", "--output", str(output),
             "--plan", str(paths["plan"]), "--scores", str(paths["scores"]),
             "--predictions", str(paths["predictions"]), "--out-of-fold", str(paths["out_of_fold"]),
-            "--features", str(paths["features"]), "--without-learned",
-            *(["--confirm-one-time-holdout"] if role == "HOLDOUT" else [])]
+            "--features", str(paths["features"]), "--without-learned"]
 
 
 def test_holdout_cli_refuses_without_confirmation_before_reading_inputs(tmp_path):
@@ -467,6 +520,18 @@ def test_holdout_cli_refuses_without_confirmation_before_reading_inputs(tmp_path
     assert "--confirm-one-time-holdout" in completed.stderr
     assert "FileNotFoundError" not in completed.stderr
     assert not (tmp_path / "out.json").exists()
+
+
+def test_holdout_cli_requires_comparator_f_before_reading_inputs(tmp_path):
+    output = tmp_path / "out.json"
+    completed = subprocess.run(
+        [sys.executable, str(SCRIPT), "--role", "HOLDOUT", "--confirm-one-time-holdout", "--without-learned",
+         "--plan", str(tmp_path / "missing_plan.json"), "--output", str(output)],
+        capture_output=True, text=True, env=_environment(), cwd=ROOT,
+    )
+    assert completed.returncode == 2
+    assert "--without-learned" in completed.stderr and "requires comparator f" in completed.stderr
+    assert not output.exists()
 
 
 def test_cli_writes_report_with_provenance_and_refuses_to_overwrite(tmp_path):
@@ -507,16 +572,22 @@ def test_trap_strata_split_each_frozen_rule_into_same_and_different_trap_pairs()
         (overall & ~table.same & table.proposal_same).sum())
 
 
-def test_same_trap_mask_needs_a_shared_nonempty_trap():
-    images = {"a": {"trap_id": "t1"}, "b": {"trap_id": "t1"}, "c": {"trap_id": "t2"}, "d": {"trap_id": ""},
-              "e": {"trap_id": ""}}
-    pairs = [{"image_a": "a", "image_b": "b"}, {"image_a": "a", "image_b": "c"}, {"image_a": "d", "image_b": "e"}]
-    assert q2.same_trap_mask(pairs, images).tolist() == [True, False, False]
+def test_same_trap_mask_compares_two_known_traps():
+    images = {"a": {"trap_id": "t1"}, "b": {"trap_id": "t1"}, "c": {"trap_id": "t2"}}
+    pairs = [{"image_a": "a", "image_b": "b"}, {"image_a": "a", "image_b": "c"}]
+    assert q2.same_trap_mask(pairs, images).tolist() == [True, False]
+
+
+@pytest.mark.parametrize("missing", [{"trap_id": ""}, {}])
+@pytest.mark.parametrize("invalid_image", ["a", "b"])
+def test_same_trap_mask_rejects_empty_and_missing_traps(missing, invalid_image):
+    images = {"a": {"trap_id": "t1"}, "b": {"trap_id": "t1"}, invalid_image: missing}
+    with pytest.raises(ValueError, match="empty or missing trap_id"):
+        q2.same_trap_mask([{"image_a": "a", "image_b": "b"}], images)
 
 
 def test_bootstrap_coverage_is_centred_when_class_coverages_differ():
-    # Same-identity pairs weigh m[a]^2 (mean about 2) and different-identity pairs m[a] * m[b] (mean 1), so a pooled
-    # accepted/total coverage drifts toward the same-identity coverage; the class mean does not.
+    # Balanced coverage gives each class half the weight even when bootstrap class totals differ.
     count = 400
     same = np.arange(count) % 2 == 0
     table = q2.PairTable(
@@ -530,8 +601,7 @@ def test_bootstrap_coverage_is_centred_when_class_coverages_differ():
     sums = q2.bootstrap_sums(q2._matrix({"m": accept}, table, ["m"]), index_a, index_b, identities,
                              replicates=2000, seed=1)
     coverage = q2._rates(sums, 1, balanced=True)["coverage"][:, 0]
-    pooled = q2._rates(sums, 1)["coverage"][:, 0]
-    assert float(np.mean(pooled)) > 0.3  # the pooled ratio drifts, which is why replicates use the class mean
+    assert np.allclose(coverage, 0.5 * sums[:, 4] / sums[:, 6])
     point = q2._rates(q2._matrix({"m": accept}, table, ["m"]).sum(axis=0), 1)["coverage"][0]
     assert point == pytest.approx(0.25)
     assert abs(float(np.mean(coverage)) - 0.25) < 0.01

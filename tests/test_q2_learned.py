@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
 import itertools
 import json
@@ -8,6 +9,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -43,19 +45,32 @@ def _random_risk_problem(seed=0, images=7, dimension=3, pairs=12):
     return theta, standardized, index_a, index_b, score, target
 
 
-def test_risk_gradient_matches_central_differences():
+@pytest.mark.parametrize("class_balanced", [False, True])
+def test_risk_gradient_matches_central_differences(class_balanced):
     theta, standardized, index_a, index_b, score, target = _random_risk_problem()
+    assert 0 < target.sum() < target.size and target.sum() != target.size / 2
     lam = 0.3
-    value, gradient = ql.risk_objective(theta, standardized, index_a, index_b, score, target, lam)
-    assert np.isfinite(value)
+
+    def objective(parameters):
+        return ql.risk_objective(parameters, standardized, index_a, index_b, score, target, lam,
+                                 class_balanced=class_balanced)
+
+    value, gradient = objective(theta)
+    model = ql._unpack(theta, standardized.shape[1])
+    eta = ql.risk_eta(model, standardized, index_a, index_b, score)
+    losses = np.logaddexp(0.0, eta) - target * eta
+    data_loss = (losses[target == 0].mean() + losses[target == 1].mean()) / 2 if class_balanced else losses.mean()
+    penalty = 0.5 * lam * sum(np.sum(weights ** 2)
+                              for weights in (model.side_weights, model.flank_weights, model.head_weights))
+    assert value == pytest.approx(data_loss + penalty)
     step = 1e-6
     numeric = np.empty_like(theta)
     for position in range(theta.size):
         up, down = theta.copy(), theta.copy()
         up[position] += step
         down[position] -= step
-        up_value = ql.risk_objective(up, standardized, index_a, index_b, score, target, lam)[0]
-        down_value = ql.risk_objective(down, standardized, index_a, index_b, score, target, lam)[0]
+        up_value = objective(up)[0]
+        down_value = objective(down)[0]
         numeric[position] = (up_value - down_value) / (2 * step)
     assert np.max(np.abs(gradient - numeric)) < 1e-6 * max(1.0, np.max(np.abs(numeric)))
 
@@ -70,6 +85,24 @@ def test_pair_head_recovers_a_known_logistic_relation():
     assert head.converged
     np.testing.assert_allclose(head.weights, weights, atol=0.05)
     assert abs(head.bias - bias) < 0.05
+
+
+def test_balancing_imbalanced_pairs_changes_the_head_and_lowers_balanced_loss():
+    z = np.array([[-2.0], [-1.0], [0.0], [1.0], [2.0], [3.0]])
+    same = np.array([False, False, True, True, True, True])
+    lam = 0.1
+    default = ql.fit_pair_head(z, same, lam)
+    balanced = ql.fit_pair_head(z, same, lam, class_balanced=True)
+
+    def balanced_loss(head):
+        eta = z @ head.weights + head.bias
+        losses = np.logaddexp(0.0, eta) - same * eta
+        return (losses[same].mean() + losses[~same].mean()) / 2
+
+    assert balanced.converged
+    assert not np.allclose(balanced.weights, default.weights)
+    assert balanced_loss(balanced) < balanced_loss(default)
+    assert balanced.objective == pytest.approx(balanced_loss(balanced) + 0.5 * lam * (balanced.weights @ balanced.weights))
 
 
 def test_standardization_conversion_gives_identical_side_and_flank_probabilities():
@@ -107,7 +140,8 @@ def _world(seed: int = 0) -> dict:
                 image = f"{role.lower()}_{identity_index:02d}_{copy}"
                 vector = rng.standard_normal(DIMENSION)
                 vector[0] += SIGNAL if side == SIDE_LEFT else -SIGNAL
-                images[image] = {"role": role, "identity": f"{role.lower()}_{identity_index:02d}"}
+                images[image] = {"role": role, "identity": f"{role.lower()}_{identity_index:02d}",
+                                 "trap_id": f"trap_{image}"}
                 features[image] = vector
                 side_label[image] = side
                 flank_label[image] = 0 if (identity_index + copy) % 4 != 3 else 1
@@ -130,7 +164,8 @@ def _world(seed: int = 0) -> dict:
     out_of_fold_doc = {"schema_version": se.OUT_OF_FOLD_SCHEMA, "chosen_feature_set": "all",
                        "chosen_lambda": lambdas,
                        "predictions": [record for record in predictions if images[record["image_id"]]["role"] == "FIT"]}
-    plan = {"schema_version": PLAN_SCHEMA, "images": images, "pairs": []}
+    plan = {"schema_version": PLAN_SCHEMA, "images": images, "pairs": [],
+            "identity_roles": {record["identity"]: record["role"] for record in images.values()}}
 
     pairs = []
     for role in COUNTS:
@@ -194,17 +229,36 @@ def _learnable_block(world):
     return ql.pair_block(world["fit"], world["fit_probability"], world["features"])
 
 
-def _equivalent(world, block, fit, lam):
+def test_balancing_equal_class_counts_preserves_both_fits_exactly(learnable):
+    rows = learnable["fit"]
+    keep = rows.same.copy()
+    keep[np.flatnonzero(~rows.same)[:np.count_nonzero(keep)]] = True
+    block = ql.pair_block(rows.select(keep), learnable["fit_probability"], learnable["features"])
+    assert block.same.sum() * 2 == len(block)
+    lam = 0.1
     head = ql.fit_pair_head(block.z, block.same, lam)
+    balanced_head = ql.fit_pair_head(block.z, block.same, lam, class_balanced=True)
+    assert ql._head_json(balanced_head) == ql._head_json(head)
+
+    fit = ql.fit_risk_model(block, lam=lam, restarts=2, label="equal-counts")
+    balanced_fit = ql.fit_risk_model(block, lam=lam, restarts=2, label="equal-counts", class_balanced=True)
+    assert ql._pack(balanced_fit.model).tobytes() == ql._pack(fit.model).tobytes()
+    assert balanced_fit.objective == fit.objective
+    assert balanced_fit.restarts == fit.restarts
+
+
+def _equivalent(world, block, fit, lam, *, class_balanced=False):
+    head = ql.fit_pair_head(block.z, block.same, lam, class_balanced=class_balanced)
     return ql.equivalent_objective(block, side_fit=world["side_fit"], flank_fit=world["flank_fit"],
-                                   mean=fit.mean, scale=fit.scale, head=head, lam=lam)
+                                   mean=fit.mean, scale=fit.scale, head=head, lam=lam, class_balanced=class_balanced)
 
 
-def test_risk_fit_is_no_worse_than_the_equivalent_point_when_the_side_is_learnable(learnable):
+@pytest.mark.parametrize("class_balanced", [False, True])
+def test_risk_fit_is_no_worse_than_the_equivalent_point_when_the_side_is_learnable(learnable, class_balanced):
     block = _learnable_block(learnable)
     lam = 0.1
-    fit = ql.fit_risk_model(block, lam=lam, restarts=4, label="learnable")
-    check = ql.optimization_check(fit, _equivalent(learnable, block, fit, lam))
+    fit = ql.fit_risk_model(block, lam=lam, restarts=4, label="learnable", class_balanced=class_balanced)
+    check = ql.optimization_check(fit, _equivalent(learnable, block, fit, lam, class_balanced=class_balanced))
     assert check["status"] == q2.OPTIMIZED, check
     assert check["fitted_objective"] <= check["equivalent_objective"] + ql.OBJECTIVE_TOLERANCE
     assert len(check["restarts"]) == 4
@@ -216,6 +270,73 @@ def test_a_truncated_risk_fit_is_flagged_as_optimization_failure(learnable):
     truncated = ql.fit_risk_model(block, lam=lam, restarts=4, label="learnable", maxiter=1)
     check = ql.optimization_check(truncated, _equivalent(learnable, block, truncated, lam))
     assert check["status"] == q2.OPTIMIZATION_FAILURE, check
+
+
+@pytest.mark.parametrize("invalid, serialized", [
+    (float("nan"), "nan"), (float("inf"), "inf"), (float("-inf"), "-inf"),
+])
+def test_risk_fit_records_but_does_not_choose_a_nonfinite_restart(learnable, monkeypatch, invalid, serialized):
+    block = _learnable_block(learnable)
+    values = iter((invalid, 1.25))
+
+    def fake_minimize(_objective, start, **_kwargs):
+        value = next(values)
+        return SimpleNamespace(fun=value, success=bool(np.isfinite(value)), nit=1, x=start.copy())
+
+    monkeypatch.setattr(ql, "minimize", fake_minimize)
+    fit = ql.fit_risk_model(block, lam=0.1, restarts=2, label="nonfinite")
+    assert fit.objective == 1.25
+    assert fit.restarts[0]["objective"] == invalid or np.isnan(fit.restarts[0]["objective"])
+    assert fit.restarts[0]["objective_finite"] is False
+    assert fit.restarts[1]["objective"] == 1.25
+    assert fit.restarts[1]["objective_finite"] is True
+    check = ql.optimization_check(fit, equivalent=1.25)
+    assert check["restarts"][0]["objective"] == serialized
+    json.dumps(check, allow_nan=False)
+
+
+def test_risk_fit_errors_when_every_restart_objective_is_nonfinite(learnable, monkeypatch):
+    block = _learnable_block(learnable)
+    values = iter((float("nan"), float("inf"), float("-inf")))
+    monkeypatch.setattr(ql, "minimize", lambda _objective, start, **_kwargs:
+                        SimpleNamespace(fun=next(values), success=False, nit=1, x=start.copy()))
+    with pytest.raises(ValueError, match="all 3 restart objectives are non-finite"):
+        ql.fit_risk_model(block, lam=0.1, restarts=3, label="nonfinite")
+
+
+def test_lambda_selection_skips_nonfinite_tune_loss_and_errors_if_none_is_finite():
+    records = [
+        {"lam": 0.1, "tune_mean_log_loss": float("nan")},
+        {"lam": 1.0, "tune_mean_log_loss": 0.4},
+        {"lam": 2.0, "tune_mean_log_loss": 0.5},
+    ]
+    assert ql._select_lambda(records) == 1.0
+    with pytest.raises(ValueError, match="no lambda has finite TUNE mean log-loss"):
+        ql._select_lambda([{**record, "tune_mean_log_loss": float("nan")} for record in records])
+
+
+def test_fit_learned_skips_nan_first_candidate_and_returns_json_safe_diagnostics(learnable, monkeypatch):
+    head_eta = ql._head_eta
+    calls = 0
+
+    def first_candidate_is_nan(head, block):
+        nonlocal calls
+        calls += 1
+        return np.full(len(block), float("nan")) if calls == 1 else head_eta(head, block)
+
+    monkeypatch.setattr(ql, "_head_eta", first_candidate_is_nan)
+    with np.errstate(invalid="ignore"):
+        learned = ql.fit_learned(
+            fit_pairs=learnable["fit"], tune_pairs=learnable["tune"], holdout_pairs=learnable["holdout"],
+            fit_probability=learnable["fit_probability"], adopted_probability=learnable["adopted_probability"],
+            features=learnable["features"], side_fit=learnable["side_fit"], flank_fit=learnable["flank_fit"],
+            restarts=1, maxiter=30, lam_grid=LAM_GRID,
+        )
+    e_grid = [fit for fit in learned["fits"] if fit["model"] == "e" and fit["fraction"] == ql.FULL_FRACTION]
+    assert e_grid[0]["tune_mean_log_loss"] is None
+    assert set(e_grid[0]["posterior"]["TUNE"].values()) == {"nan"}
+    assert learned["chosen_lambda"]["e"] == LAM_GRID[1]
+    json.dumps(learned, allow_nan=False)
 
 
 def test_subsets_are_nested_and_pairs_with_an_identity_outside_are_excluded():
@@ -280,6 +401,7 @@ def test_fit_learned_fits_every_configuration_and_compare_reports_e_f_and_the_cu
     assert len(learned["fits"]) == 2 * len(LAM_GRID) + 2 * 5 * 2
     assert {fit["model"] for fit in learned["fits"]} == {"e", "f"}
     assert learned["chosen_lambda"]["e"] in LAM_GRID and learned["chosen_lambda"]["f"] in LAM_GRID
+    assert learned["config"]["class_balanced"] is False
     assert all(set(fit["posterior"]) == {"TUNE", "HOLDOUT"} for fit in learned["fits"])
     assert report["methods"]["e"]["status"] == q2.REPORTED_ONLY
     assert report["methods"]["f"]["status"] == q2.DECISION_COMPARATOR
@@ -292,6 +414,39 @@ def test_fit_learned_fits_every_configuration_and_compare_reports_e_f_and_the_cu
     if failed:
         assert report["advance"]["status"] == q2.INCONCLUSIVE
         assert report["advance"]["reason"]
+
+
+def test_balanced_learned_document_records_counts_and_selects_lambdas_by_unweighted_tune_loss(learned_world):
+    world = learned_world["world"]
+    default = learned_world["learned"]
+    learned = ql.fit_learned(
+        fit_pairs=world["fit"], tune_pairs=world["tune"], holdout_pairs=world["holdout"],
+        fit_probability=world["fit_probability"], adopted_probability=world["adopted_probability"],
+        features=world["features"], side_fit=world["side_fit"], flank_fit=world["flank_fit"],
+        restarts=2, maxiter=300, lam_grid=LAM_GRID, class_balanced=True,
+    )
+    assert learned["config"] == {**default["config"], "class_balanced": True}
+    assert learned["config_sha256"] == q2._digest(learned["config"]) != default["config_sha256"]
+    for fit, default_fit in zip(learned["fits"], default["fits"], strict=True):
+        rows = world["fit"]
+        if fit["fraction"] != ql.FULL_FRACTION:
+            members = ql.subset_identities(learned["draw_orders"][fit["draw"]], fit["fraction"])
+            rows = ql.subset_pairs(rows, members)
+            assert fit["lam"] == learned["chosen_lambda"][fit["model"]]
+        same_count = int(rows.same.sum())
+        counts = {q2.SAME_IDENTITY: same_count, q2.DIFFERENT_IDENTITY: len(rows) - same_count}
+        assert fit["training_class_counts"] == default_fit["training_class_counts"] == counts
+        assert fit["head"] != default_fit["head"]
+
+        tune = world["tune"]
+        posterior = np.array([fit["posterior"]["TUNE"][pair_id] for pair_id in tune.pair_id])
+        unweighted_loss = -np.log(np.where(tune.same, posterior, 1 - posterior)).mean()
+        assert fit["tune_mean_log_loss"] == pytest.approx(unweighted_loss)
+
+    for model in ("e", "f"):
+        grid = [fit for fit in learned["fits"] if fit["model"] == model and fit["fraction"] == ql.FULL_FRACTION]
+        best = min(grid, key=lambda fit: (fit["tune_mean_log_loss"], -fit["lam"]))
+        assert learned["chosen_lambda"][model] == best["lam"]
 
 
 @pytest.mark.parametrize("field, message", [
@@ -342,6 +497,44 @@ def test_fit_cli_refuses_to_overwrite_before_reading_inputs(tmp_path, capsys):
     with pytest.raises(SystemExit):
         script.main(["--output", str(existing), "--plan", str(tmp_path / "missing_plan.json")])
     assert "refusing to overwrite" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flags, output_name", [([], "learned.json"), (["--class-balanced"], "learned_balanced.json")])
+def test_fit_cli_checks_the_mode_specific_default_output_before_reading_inputs(monkeypatch, capsys, flags, output_name):
+    script = _load_script("fit_q2_learned_output_defaults", SCRIPT_FIT)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "exists", lambda path: path == ROOT / "outputs/m2/q2" / output_name)
+        with pytest.raises(SystemExit) as exc:
+            script.main(flags)
+    assert exc.value.code == 2
+    assert f"refusing to overwrite existing output: {ROOT / 'outputs/m2/q2' / output_name}" in capsys.readouterr().err
+
+
+def test_fit_cli_names_first_score_pair_with_roles_that_disagree_with_plan(tmp_path):
+    script = _load_script("fit_q2_learned_role_guard", SCRIPT_FIT)
+    provider = tmp_path / "provider.csv"
+    provider.write_bytes(b"provider")
+    plan = {
+        "schema_version": PLAN_SCHEMA,
+        "inputs": {"metadata_csv": {"sha256": hashlib.sha256(provider.read_bytes()).hexdigest()}},
+        "identity_roles": {"fit_id": "FIT", "tune_id": "TUNE", "holdout_id": "HOLDOUT"},
+    }
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    scores = {
+        "schema_version": SCORES_SCHEMA,
+        "plan_sha256": plan_sha256(plan),
+        "pairs": [
+            {"pair_id": "pair_first", "role": "TUNE", "identity_a": "tune_id", "identity_b": "fit_id"},
+            {"pair_id": "pair_later", "role": "FIT", "identity_a": "tune_id", "identity_b": "fit_id"},
+        ],
+    }
+    scores_path = tmp_path / "scores.json"
+    scores_path.write_text(json.dumps(scores), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="pair_first"):
+        script.main(["--plan", str(plan_path), "--scores", str(scores_path), "--provider", str(provider),
+                     "--output", str(tmp_path / "learned.json")])
 
 
 def test_compare_cli_refuses_learned_fits_from_another_plan(tmp_path, learned_world):

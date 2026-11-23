@@ -11,6 +11,7 @@ import hashlib
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -161,14 +162,29 @@ def _bce(eta: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.logaddexp(0.0, eta) - target * eta, expit(eta) - target
 
 
-def fit_pair_head(z: np.ndarray, same: np.ndarray, lam: float, *, maxiter: int = MAX_ITERATIONS) -> PairHead:
+def _class_weights(target: np.ndarray) -> np.ndarray | None:
+    count = target.size
+    same = int(np.count_nonzero(target))
+    different = count - same
+    _require(same > 0 and different > 0, "class-balanced training needs both identity classes")
+    if same == different:
+        return None
+    return np.where(target, count / (2 * same), count / (2 * different))
+
+
+def fit_pair_head(z: np.ndarray, same: np.ndarray, lam: float, *, maxiter: int = MAX_ITERATIONS,
+                  class_balanced: bool = False) -> PairHead:
     """Mean cross-entropy plus (lam / 2) ||w||^2 with the bias unpenalized, by L-BFGS-B from zero (convex)."""
     target = np.asarray(same, dtype=float)
     count = target.size
+    pair_weights = _class_weights(target) if class_balanced else None
 
     def objective(theta: np.ndarray) -> tuple[float, np.ndarray]:
         weights, bias = theta[:-1], theta[-1]
         loss, residual = _bce(z @ weights + bias, target)
+        if pair_weights is not None:
+            loss = pair_weights * loss
+            residual = pair_weights * residual
         value = loss.mean() + 0.5 * lam * (weights @ weights)
         return value, np.append(z.T @ residual / count + lam * weights, residual.mean())
 
@@ -244,7 +260,8 @@ def risk_eta(model: RiskModel, standardized: np.ndarray, index_a: np.ndarray, in
 
 
 def risk_objective(theta: np.ndarray, standardized: np.ndarray, index_a: np.ndarray, index_b: np.ndarray,
-                    score: np.ndarray, target: np.ndarray, lam: float) -> tuple[float, np.ndarray]:
+                    score: np.ndarray, target: np.ndarray, lam: float, *,
+                    class_balanced: bool = False) -> tuple[float, np.ndarray]:
     """Mean cross-entropy plus (lam / 2) times the squared non-bias weights, with the analytic gradient: the chain
     rule runs through the pair head, the pair formula, the flank product and the two softmaxes."""
     model = _unpack(theta, standardized.shape[1])
@@ -255,6 +272,11 @@ def risk_objective(theta: np.ndarray, standardized: np.ndarray, index_a: np.ndar
     pair_flank = fa * fb
     z = pair_evidence(score, pair_flank * same_term, pair_flank * opposite_term)
     loss, residual = _bce(z @ head + model.head_bias, target)
+    if class_balanced:
+        pair_weights = _class_weights(target)
+        if pair_weights is not None:
+            loss = pair_weights * loss
+            residual = pair_weights * residual
     penalty = 0.5 * lam * (np.sum(model.side_weights ** 2) + np.sum(model.flank_weights ** 2) + head @ head)
     value = loss.mean() + penalty
 
@@ -329,9 +351,10 @@ class RiskFit:
 
 
 def fit_risk_model(block: PairBlock, *, lam: float, restarts: int, label: str, seed: int = DEFAULT_SEED,
-                   maxiter: int = MAX_ITERATIONS) -> RiskFit:
+                   maxiter: int = MAX_ITERATIONS, class_balanced: bool = False) -> RiskFit:
     """Risk comparator (f) on training pairs: every parameter by L-BFGS-B from `restarts` seeded initializations; the
-    restart with the lowest final objective is kept. Standardization uses the images of these pairs only."""
+    finite-objective restart with the lowest final objective is kept; raises ValueError if none is finite.
+    Standardization uses the images of these pairs only."""
     _require(block.same is not None, "the risk comparator needs identity labels")
     mean, scale = standardization(block.raw)
     standardized = (block.raw - mean) / scale
@@ -339,15 +362,21 @@ def fit_risk_model(block: PairBlock, *, lam: float, restarts: int, label: str, s
     dimension = standardized.shape[1]
     records: list[dict[str, Any]] = []
     best = None
+    objective_function = partial(risk_objective, class_balanced=class_balanced)
     for restart in range(restarts):
         start = _pack(_initial_model(_restart_rng(seed, label, restart), dimension))
-        result = minimize(risk_objective, start, args=(standardized, block.index_a, block.index_b, block.score,
-                                                        target, lam),
+        result = minimize(objective_function, start, args=(standardized, block.index_a, block.index_b, block.score,
+                                                          target, lam),
                           jac=True, method="L-BFGS-B", options={"gtol": GRADIENT_TOLERANCE, "maxiter": maxiter})
-        records.append({"restart": restart, "objective": float(result.fun), "converged": bool(result.success),
+        objective = float(result.fun)
+        finite_objective = math.isfinite(objective)
+        records.append({"restart": restart, "objective": objective,
+                        "objective_finite": finite_objective, "converged": bool(result.success),
                         "iterations": int(result.nit)})
-        if best is None or result.fun < best.fun:
+        if finite_objective and (best is None or objective < best.fun):
             best = result
+    if best is None:
+        raise ValueError(f"{label}: all {restarts} restart objectives are non-finite")
     return RiskFit(model=_unpack(best.x, dimension), objective=float(best.fun), mean=mean, scale=scale, lam=lam,
                    restarts=tuple(records))
 
@@ -384,11 +413,11 @@ def equivalent_model(*, side_fit: MultinomialFit, flank_fit: MultinomialFit, mea
 
 
 def equivalent_objective(block: PairBlock, *, side_fit: MultinomialFit, flank_fit: MultinomialFit, mean: np.ndarray,
-                         scale: np.ndarray, head: PairHead, lam: float) -> float:
+                         scale: np.ndarray, head: PairHead, lam: float, class_balanced: bool = False) -> float:
     """(f) objective at the equivalent point, on the same training pairs and lambda."""
     model = equivalent_model(side_fit=side_fit, flank_fit=flank_fit, mean=mean, scale=scale, head=head)
     value, _ = risk_objective(_pack(model), (block.raw - mean) / scale, block.index_a, block.index_b, block.score,
-                               block.same.astype(float), lam)
+                               block.same.astype(float), lam, class_balanced=class_balanced)
     return float(value)
 
 
@@ -396,7 +425,12 @@ def optimization_check(fit: RiskFit, equivalent: float) -> dict[str, Any]:
     """OPTIMIZATION_FAILURE when the fitted objective exceeds the equivalent point's by more than the tolerance."""
     status = OPTIMIZED if fit.objective <= equivalent + OBJECTIVE_TOLERANCE else OPTIMIZATION_FAILURE
     return {"status": status, "fitted_objective": fit.objective, "equivalent_objective": equivalent,
-            "objective_tolerance": OBJECTIVE_TOLERANCE, "restarts": [dict(record) for record in fit.restarts]}
+            "objective_tolerance": OBJECTIVE_TOLERANCE,
+            "restarts": [
+                dict(record, objective=repr(record["objective"])) if not record["objective_finite"]
+                else dict(record)
+                for record in fit.restarts
+            ]}
 
 
 # Identity subsets of the P4 learning curve.
@@ -426,8 +460,9 @@ def _label(model: str, fraction: float, draw: int | None, lam: float) -> str:
     return f"{model}|fraction={fraction}|draw={'all' if draw is None else draw}|lam={lam!r}"
 
 
-def _posterior(pair_ids: np.ndarray, probability: np.ndarray) -> dict[str, float]:
-    return {pair_id: float(value) for pair_id, value in zip(pair_ids.tolist(), probability.tolist())}
+def _posterior(pair_ids: np.ndarray, probability: np.ndarray) -> dict[str, float | str]:
+    return {pair_id: float(value) if math.isfinite(value) else repr(float(value))
+            for pair_id, value in zip(pair_ids.tolist(), probability.tolist())}
 
 
 def _mean_log_loss(eta: np.ndarray, target: np.ndarray) -> float:
@@ -437,9 +472,11 @@ def _mean_log_loss(eta: np.ndarray, target: np.ndarray) -> float:
 def _record(*, model: str, fraction: float, draw: int | None, lam: float, policy: str, label: str, train: PairBlock,
             tune: PairBlock, holdout: PairBlock, tune_eta: np.ndarray, holdout_eta: np.ndarray,
             extra: Mapping[str, Any]) -> dict[str, Any]:
+    same_count = int(np.count_nonzero(train.same))
     return {
         "model": model, "fraction": fraction, "draw": draw, "lam": lam, "lambda_policy": policy, "label": label,
         "training_pairs": len(train), "training_images": int(train.raw.shape[0]),
+        "training_class_counts": {SAME_IDENTITY: same_count, DIFFERENT_IDENTITY: len(train) - same_count},
         "tune_mean_log_loss": _mean_log_loss(tune_eta, tune.same.astype(float)),
         "posterior": {"TUNE": _posterior(tune.pair_id, expit(tune_eta)),
                       "HOLDOUT": _posterior(holdout.pair_id, expit(holdout_eta))},
@@ -448,8 +485,10 @@ def _record(*, model: str, fraction: float, draw: int | None, lam: float, policy
 
 
 def _select_lambda(records: Sequence[Mapping[str, Any]]) -> float:
-    """Lowest TUNE mean log-loss; ties go to the larger lambda."""
-    return float(min(records, key=lambda record: (record["tune_mean_log_loss"], -record["lam"]))["lam"])
+    """Lowest finite TUNE mean log-loss; ties go to the larger lambda; raises ValueError if none is finite."""
+    finite = [record for record in records if math.isfinite(record["tune_mean_log_loss"])]
+    _require(bool(finite), "no lambda has finite TUNE mean log-loss")
+    return float(min(finite, key=lambda record: (record["tune_mean_log_loss"], -record["lam"]))["lam"])
 
 
 def fit_learned(*, fit_pairs: PairRows, tune_pairs: PairRows, holdout_pairs: PairRows,
@@ -457,7 +496,7 @@ def fit_learned(*, fit_pairs: PairRows, tune_pairs: PairRows, holdout_pairs: Pai
                 adopted_probability: Mapping[str, tuple[np.ndarray, float]], features: Mapping[str, np.ndarray],
                 side_fit: MultinomialFit, flank_fit: MultinomialFit, restarts: int = DEFAULT_RESTARTS,
                 seed: int = DEFAULT_SEED, maxiter: int = MAX_ITERATIONS, lam_grid: Sequence[float] = Q2_LAMBDA_GRID,
-                progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+                progress: Callable[[str], None] | None = None, class_balanced: bool = False) -> dict[str, Any]:
     """Fits of (e) and (f) for the learned document (PRD "Q2 protocol", learned gates and P4).
 
     FIT pairs use fit_probability (out-of-fold S1 predictions); TUNE and HOLDOUT pairs use adopted_probability. features
@@ -477,7 +516,7 @@ def fit_learned(*, fit_pairs: PairRows, tune_pairs: PairRows, holdout_pairs: Pai
     e_heads: dict[float, PairHead] = {}
     e_grid: list[dict[str, Any]] = []
     for lam in lam_grid:
-        head = fit_pair_head(fit_block.z, fit_block.same, lam, maxiter=maxiter)
+        head = fit_pair_head(fit_block.z, fit_block.same, lam, maxiter=maxiter, class_balanced=class_balanced)
         e_heads[lam] = head
         label = _label("e", FULL_FRACTION, None, lam)
         e_grid.append(_record(
@@ -495,7 +534,7 @@ def fit_learned(*, fit_pairs: PairRows, tune_pairs: PairRows, holdout_pairs: Pai
         f_grid.append(_risk_record(
             label=label, model="f", fraction=FULL_FRACTION, draw=None, lam=lam, policy="GRID", train=fit_block,
             tune=tune, holdout=holdout, e_head=e_heads[lam], side_fit=side_fit, flank_fit=flank_fit, seed=seed,
-            restarts=restarts, maxiter=maxiter,
+            restarts=restarts, maxiter=maxiter, class_balanced=class_balanced,
         ))
         report(f"{label}: TUNE mean log-loss {f_grid[-1]['tune_mean_log_loss']:.6f}, "
                f"{f_grid[-1]['optimization']['status']}")
@@ -509,7 +548,7 @@ def fit_learned(*, fit_pairs: PairRows, tune_pairs: PairRows, holdout_pairs: Pai
             subset = training_block(subset_pairs(fit_pairs, subset_identities(order, fraction)), fit_probability,
                                     features, f"FIT {fraction} subset draw {draw}")
             label = _label("e", fraction, draw, e_lambda)
-            head = fit_pair_head(subset.z, subset.same, e_lambda, maxiter=maxiter)
+            head = fit_pair_head(subset.z, subset.same, e_lambda, maxiter=maxiter, class_balanced=class_balanced)
             fits.append(_record(
                 model="e", fraction=fraction, draw=draw, lam=e_lambda, policy="REUSED_FULL_FIT", label=label,
                 train=subset, tune=tune, holdout=holdout, tune_eta=_head_eta(head, tune),
@@ -517,22 +556,26 @@ def fit_learned(*, fit_pairs: PairRows, tune_pairs: PairRows, holdout_pairs: Pai
             ))
             report(f"{label}: TUNE mean log-loss {fits[-1]['tune_mean_log_loss']:.6f}")
             label = _label("f", fraction, draw, f_lambda)
-            head_at_f = fit_pair_head(subset.z, subset.same, f_lambda, maxiter=maxiter)
+            head_at_f = fit_pair_head(subset.z, subset.same, f_lambda, maxiter=maxiter, class_balanced=class_balanced)
             fits.append(_risk_record(
                 label=label, model="f", fraction=fraction, draw=draw, lam=f_lambda, policy="REUSED_FULL_FIT",
                 train=subset, tune=tune, holdout=holdout, e_head=head_at_f, side_fit=side_fit,
-                flank_fit=flank_fit, seed=seed, restarts=restarts, maxiter=maxiter,
+                flank_fit=flank_fit, seed=seed, restarts=restarts, maxiter=maxiter, class_balanced=class_balanced,
             ))
             report(f"{label}: TUNE mean log-loss {fits[-1]['tune_mean_log_loss']:.6f}, "
                    f"{fits[-1]['optimization']['status']}")
 
     for record in e_grid + f_grid:
         record["selected"] = record["lam"] == (e_lambda if record["model"] == "e" else f_lambda)
+    for record in fits:
+        if not math.isfinite(record["tune_mean_log_loss"]):
+            record["tune_mean_log_loss"] = None
     config = {
         "restarts": restarts, "seed": seed, "max_iterations": maxiter, "gradient_tolerance": GRADIENT_TOLERANCE,
         "objective_tolerance": OBJECTIVE_TOLERANCE, "lambda_grid": [float(lam) for lam in lam_grid],
         "curve_fractions": list(CURVE_FRACTIONS), "curve_draws": CURVE_DRAWS,
         "absent_class_logit": ABSENT_CLASS_LOGIT,
+        "class_balanced": class_balanced,
     }
     return {
         "schema_version": LEARNED_SCHEMA,
@@ -555,10 +598,12 @@ def _head_json(head: PairHead) -> dict[str, Any]:
 
 def _risk_record(*, label: str, model: str, fraction: float, draw: int | None, lam: float, policy: str,
                  train: PairBlock, tune: PairBlock, holdout: PairBlock, e_head: PairHead, side_fit: MultinomialFit,
-                 flank_fit: MultinomialFit, seed: int, restarts: int, maxiter: int) -> dict[str, Any]:
-    fit = fit_risk_model(train, lam=lam, restarts=restarts, label=label, seed=seed, maxiter=maxiter)
+                 flank_fit: MultinomialFit, seed: int, restarts: int, maxiter: int,
+                 class_balanced: bool) -> dict[str, Any]:
+    fit = fit_risk_model(train, lam=lam, restarts=restarts, label=label, seed=seed, maxiter=maxiter,
+                         class_balanced=class_balanced)
     equivalent = equivalent_objective(train, side_fit=side_fit, flank_fit=flank_fit, mean=fit.mean, scale=fit.scale,
-                                      head=e_head, lam=lam)
+                                      head=e_head, lam=lam, class_balanced=class_balanced)
     return _record(
         model=model, fraction=fraction, draw=draw, lam=lam, policy=policy, label=label, train=train, tune=tune,
         holdout=holdout, tune_eta=_risk_eta_for(fit, tune), holdout_eta=_risk_eta_for(fit, holdout),

@@ -155,11 +155,10 @@ def test_weighted_auc_is_none_without_both_classes():
     assert weighted_auc([0.1, 0.2], [True, False], [1, 0]) is None
 
 
-def test_pigeonhole_weights_are_products_including_same_identity():
-    multiplicity = [2, 0, 1]  # identity 0 drawn twice, identity 1 not drawn, identity 2 drawn once
+def test_pigeonhole_weights_follow_within_and_between_identity_multiplicities():
+    multiplicity = [2, 0, 3]
     weights = pigeonhole_weights(multiplicity, index_a=[0, 0, 1, 2], index_b=[0, 2, 2, 2])
-    # Same-identity pairs (0, 0) and (2, 2) get m ** 2; different-identity pairs get m_a * m_b.
-    assert weights.tolist() == [4.0, 2.0, 0.0, 1.0]
+    assert weights.tolist() == [2.0, 6.0, 0.0, 3.0]
 
 
 @pytest.mark.parametrize("lower, upper, expected", [

@@ -351,6 +351,7 @@ def select_rule(kind: str, values: np.ndarray, table: PairTable) -> dict[str, An
     Maximises the accepted count, then the larger threshold on the SAME-proposal branch, then on the DIFFERENT one.
     """
     if kind == POSTERIOR:
+        _require(np.isfinite(values).all(), "posterior values must be finite")
         return _select_two_thresholds(values, table.proposal_same, table.same)
     return _select_one_threshold(values, table.proposal_same, table.same)
 
@@ -388,7 +389,7 @@ def _matrix(masks: Mapping[str, np.ndarray], table: PairTable, names: Sequence[s
 
 def weighted_sums(multiplicity: np.ndarray, index_a: np.ndarray, index_b: np.ndarray,
                   matrix: np.ndarray) -> np.ndarray:
-    """Column sums of matrix with the pigeonhole pair weights m[a] * m[b] for identity multiplicities m."""
+    """Column sums of matrix with identity bootstrap weights from pigeonhole_weights."""
     return pigeonhole_weights(multiplicity, index_a, index_b) @ matrix
 
 
@@ -408,9 +409,8 @@ def _rates(sums: np.ndarray, count: int, *, balanced: bool = False) -> dict[str,
     """Rates for each of count methods; sums has five columns per method, then total and same-identity weight.
 
     Coverage is accepted weight over total weight. With balanced=True, used for bootstrap replicates of a 1:1 role,
-    it is the mean of the two class coverages instead: the two are equal at the 1:1 point, but in a replicate a
-    same-identity pair weighs m[a]^2 (expectation about 2) and a different-identity pair m[a] * m[b] (expectation
-    1), so the pooled ratio would drift toward the same-identity coverage."""
+    it is the mean of the two class coverages, preserving equal class weight as the class totals vary across
+    replicates."""
     blocks = sums[..., : 5 * count].reshape(sums.shape[:-1] + (count, 5))
     total = sums[..., -2:-1]
     same_total = sums[..., -1:]
@@ -480,11 +480,8 @@ def _population(table: PairTable) -> dict[str, Any]:
 
 # Risk-coverage summaries (descriptive).
 
-def _prefix(flags: np.ndarray) -> np.ndarray:
-    return np.concatenate([[0], np.cumsum(flags)])
-
-
 def _partial_area(values: Sequence[float | None]) -> float | None:
+    """Trapezoid integral divided by the discard range of 0.95, the mean rate over that range."""
     if any(value is None for value in values):
         return None
     curve = np.asarray(values, dtype=float)
@@ -495,29 +492,29 @@ def _partial_area(values: Sequence[float | None]) -> float | None:
 def risk_coverage(table: PairTable, values: np.ndarray) -> dict[str, Any]:
     """False-merge and false-split rates over discarded fractions 0.00 to 0.95.
 
-    Pairs are ranked by value, descending, UNKNOWN values last and ties by pair_id. At discard fraction d the first
-    ceil((1 - d) * n) pairs are kept.
+    At discard fraction d, keep ceil((1 - d) * n) pairs by descending value, with UNKNOWN last as one block.
+    A partially retained tie block contributes its counts in proportion to the fraction retained, giving the
+    expected counts under uniformly random tie breaking.
     """
-    missing = np.isnan(values)
-    _, identity_rank = np.unique(table.pair_id, return_inverse=True)
-    order = np.lexsort((identity_rank, -np.where(missing, 0.0, values), missing))
-    same = table.same[order]
-    proposal_same = table.proposal_same[order]
-    different = ~same
-    fm_den = _prefix(different)
-    fm_num = _prefix(different & proposal_same)
-    fs_den = _prefix(same)
-    fs_num = _prefix(same & ~proposal_same)
+    _, block, block_size = np.unique(-values, return_inverse=True, return_counts=True, equal_nan=True)
+    endpoints = np.r_[0, np.cumsum(block_size)]
+    indicators = _indicators(np.ones(len(table), dtype=bool), table)
+    counts = [
+        np.r_[0, np.cumsum(np.bincount(block, weights=flags, minlength=block_size.size))]
+        for flags in indicators[:, 1:].T
+    ]
     points = []
     for percent in range(DISCARD_STEPS):
         kept = -((-(DISCARD_PERCENT_UNIT - percent) * len(table)) // DISCARD_PERCENT_UNIT)
+        fm_num, fm_den, fs_num, fs_den = (np.interp(kept, endpoints, total) for total in counts)
         points.append({
             "discard_fraction": percent / DISCARD_PERCENT_UNIT,
             "kept_pairs": int(kept),
-            "false_merge_rate": _ratio(fm_num[kept], fm_den[kept]),
-            "false_split_rate": _ratio(fs_num[kept], fs_den[kept]),
+            "false_merge_rate": _ratio(fm_num, fm_den),
+            "false_split_rate": _ratio(fs_num, fs_den),
         })
     return {
+        "tie_rule": "PROPORTIONAL_COUNTS_WITHIN_TIES",
         "points": points,
         "partial_area_false_merge": _partial_area([point["false_merge_rate"] for point in points]),
         "partial_area_false_split": _partial_area([point["false_split_rate"] for point in points]),
@@ -836,9 +833,15 @@ def learning_curve(learned: Mapping[str, Any], *, tune: PairTable, evaluated: Pa
 # Document-level entry point.
 
 def same_trap_mask(pairs: Sequence[Mapping[str, Any]], images: Mapping[str, Mapping[str, Any]]) -> np.ndarray:
-    """True for pairs whose two images carry the same nonempty trap_id in the plan."""
-    traps = [(images[pair["image_a"]].get("trap_id"), images[pair["image_b"]].get("trap_id")) for pair in pairs]
-    return np.array([bool(first) and first == second for first, second in traps], dtype=bool)
+    """True for pairs sharing a trap. Both images must have a nonempty trap_id."""
+    same_trap = []
+    for pair in pairs:
+        image_a, image_b = pair["image_a"], pair["image_b"]
+        first, second = (images.get(image, {}).get("trap_id") for image in (image_a, image_b))
+        _require(bool(first) and bool(second),
+                 f"pair of images {image_a!r} and {image_b!r} has an empty or missing trap_id")
+        same_trap.append(first == second)
+    return np.array(same_trap, dtype=bool)
 
 
 def _subset(table: PairTable, mask: np.ndarray) -> PairTable:
@@ -891,6 +894,14 @@ def _out_of_fold_map(doc: Mapping[str, Any], predictions_doc: Mapping[str, Any])
 def _weaker_sharpness(sharpness: Mapping[str, float | None], pair: Mapping[str, Any]) -> float:
     values = [_lookup(sharpness, image, "native sharpness") for image in (pair["image_a"], pair["image_b"])]
     return float("nan") if any(value is None for value in values) else float(min(values))
+
+
+def validate_score_roles(pairs: Sequence[Mapping[str, Any]], identity_roles: Mapping[str, str]) -> None:
+    """Require each used score row's role to match both identities in the plan."""
+    for pair in pairs:
+        role = pair["role"]
+        _require(role == identity_roles.get(pair["identity_a"]) == identity_roles.get(pair["identity_b"]),
+                 f"pair {pair['pair_id']!r}: score role {role!r} disagrees with plan identity_roles")
 
 
 def pair_table(pairs: Sequence[Mapping[str, Any]], predictions: Mapping[str, tuple[np.ndarray, float]],
@@ -956,9 +967,12 @@ def compare_gates(*, plan: Mapping[str, Any], scores_doc: Mapping[str, Any], pre
     _require(role in ROLES, f"role must be one of {ROLES}, got {role!r}")
     _require(replicates >= 1, "replicates must be at least 1")
     _check_provenance(plan, scores_doc)
+    used_roles = {FIT_ROLE, "TUNE", role}
+    used_pairs = [pair for pair in scores_doc["pairs"] if pair["role"] in used_roles]
+    validate_score_roles(used_pairs, plan.get("identity_roles", {}))
     adopted = _prediction_map(predictions_doc)
     out_of_fold = _out_of_fold_map(out_of_fold_doc, predictions_doc)
-    pairs = sorted(scores_doc["pairs"], key=lambda pair: pair["pair_id"])
+    pairs = sorted(used_pairs, key=lambda pair: pair["pair_id"])
 
     def role_pairs(name: str) -> list[dict[str, Any]]:
         selected = [pair for pair in pairs if pair["role"] == name]

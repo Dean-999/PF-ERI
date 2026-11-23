@@ -14,7 +14,8 @@ import pytest
 from pferi import pair_demo
 from pferi import q2_gate as q2
 from pferi.pair_scoring import (
-    DINO_DIMENSION, FEATURE_DIMENSION, PLAN_SCHEMA, SCORES_SCHEMA, SHARD_SCHEMA, _pair_cosine, load_features,
+    DINO_DIMENSION, FEATURE_DIMENSION, PLAN_SCHEMA, SCORES_SCHEMA, SCORE_TOLERANCE, SHARD_SCHEMA, _pair_cosine,
+    load_features,
     load_native_sharpness, plan_sha256,
 )
 from pferi.q1_decomposition import _prediction_map
@@ -100,7 +101,8 @@ def _world(*, plan_identity_overrides=None, score_overrides=None):
                     "image_id": image, "side_probabilities": side_probabilities,
                     "flank_yes_probability": min(0.99, flank + OUT_OF_FOLD_SHIFT)})
     plan = {"schema_version": PLAN_SCHEMA, "images": images, "extraction_order": sorted(images),
-            "pairs": [], "diagnostic_pairs": []}
+            "pairs": [], "diagnostic_pairs": [],
+            "identity_roles": {pair[key]: pair["role"] for pair in pairs for key in ("identity_a", "identity_b")}}
     predictions = {"schema_version": PREDICTIONS_SCHEMA, "method": METHOD, "status": "DERIVED_ESTIMATE",
                    "adoption_status": ADOPTED, "chosen_feature_set": "all", "chosen_lambda": dict(LAMBDA),
                    "predictions": adopted_records}
@@ -346,6 +348,40 @@ def test_identity_block_reports_score_proposal_calibration_and_decision(bundle):
     assert identity["decision"] in (pair_demo.ACCEPT, pair_demo.REVIEW)
 
 
+def test_scored_main_pair_uses_the_evaluated_score_across_the_matcher_threshold(tmp_path):
+    world = _world()
+    pair = next(pair for pair in world["scores_doc"]["pairs"]
+                if pair["role"] == "HOLDOUT" and pair["score"] == pytest.approx(DIFFERENT_SCORE)
+                and pair["pair_class"] == "DIFFERENT_IDENTITY")
+    pair["score"] = q2.THRESHOLD - SCORE_TOLERANCE / 4
+    near_threshold = q2.THRESHOLD + SCORE_TOLERANCE / 4
+    image_a, image_b = pair["image_a"], pair["image_b"]
+    basis_a, basis_b = world["features"][image_a], world["features"][image_b]
+    basis_b[np.argmax(basis_a)] = near_threshold
+    basis_b[np.argmax(basis_b)] = np.sqrt(1.0 - near_threshold**2)
+    bundled = _bundle(tmp_path / "world", world)
+    decisions, _ = _evaluate_decisions(bundled)
+    record = pair_demo.assess_pair(_context(bundled), image_a, image_b)
+    check = record["reference"]["scored_main_pair"]
+    assert check["score_check"] == pair_demo.SCORE_CHECK_PASS
+    assert check["stored_score"] == pair["score"] < q2.THRESHOLD < check["recomputed_score"]
+    identity = record["identity"]
+    assert identity["score"] == pair["score"]
+    assert identity["score_source"] == "STORED"
+    assert identity["proposal"] == pair_demo.DIFFERENT
+    assert decisions[pair["pair_id"]] is True
+    assert (identity["decision"] == pair_demo.ACCEPT) == decisions[pair["pair_id"]]
+
+
+def test_unscored_pair_uses_and_labels_recomputed_cosine(bundle):
+    image_a = _pair(bundle, "HOLDOUT", same=True)["image_a"]
+    image_b = _pair(bundle, "HOLDOUT", same=False)["image_b"]
+    record = pair_demo.assess_pair(_context(bundle), image_a, image_b)
+    assert record["reference"]["scored_main_pair"] is None
+    assert record["identity"]["score"] == _pair_cosine(bundle["features"][image_a], bundle["features"][image_b])
+    assert record["identity"]["score_source"] == "RECOMPUTED"
+
+
 def test_policy_status_names_holdout_and_reports_observed_rates(bundle):
     pair = _pair(bundle, "HOLDOUT", same=True)
     record = pair_demo.assess_pair(_context(bundle), pair["image_a"], pair["image_b"])
@@ -377,18 +413,17 @@ def _run(arguments):
 
 
 def _cli_inputs(tmp_path):
-    """Synthetic inputs on disk and the TUNE and HOLDOUT reports written by scripts/compare_gates.py."""
-    paths = _write_files(tmp_path / "world", _world())
-    reports = {}
-    for role in ("TUNE", "HOLDOUT"):
-        reports[role] = tmp_path / f"{role}.json"
-        completed = _run([COMPARE_SCRIPT, "--role", role, "--replicates", "5", "--output", reports[role],
-                          "--plan", paths["plan"], "--scores", paths["scores"],
-                          "--predictions", paths["predictions"], "--out-of-fold", paths["out_of_fold"],
-                          "--features", paths["features"], "--without-learned",
-                          *(["--confirm-one-time-holdout"] if role == "HOLDOUT" else [])])
-        assert completed.returncode == 0, completed.stderr
-    return paths, reports["TUNE"], reports["HOLDOUT"]
+    """Synthetic inputs and reports written to disk for the demo CLI."""
+    bundled = _bundle(tmp_path / "world", _world())
+    tune, holdout = tmp_path / "TUNE.json", tmp_path / "HOLDOUT.json"
+    holdout.write_text(json.dumps(bundled["holdout"]), encoding="utf-8")
+    paths = bundled["paths"]
+    completed = _run([COMPARE_SCRIPT, "--role", "TUNE", "--replicates", "5", "--output", tune,
+                      "--plan", paths["plan"], "--scores", paths["scores"],
+                      "--predictions", paths["predictions"], "--out-of-fold", paths["out_of_fold"],
+                      "--features", paths["features"], "--without-learned"])
+    assert completed.returncode == 0, completed.stderr
+    return paths, tune, holdout
 
 
 def _demo_arguments(paths, tune, holdout, *extra):

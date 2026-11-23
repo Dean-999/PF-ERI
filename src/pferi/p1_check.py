@@ -190,12 +190,16 @@ def weighted_auc(scores: Sequence[float], positive: Sequence[bool], weights: Seq
 
 
 def pigeonhole_weights(multiplicity: Sequence[int], index_a: Sequence[int], index_b: Sequence[int]) -> np.ndarray:
-    """Pair weights m[a] * m[b] for a bootstrap replicate with identity multiplicities m.
+    """Weight within-identity pairs by m[a] and between-identity pairs by m[a] * m[b].
 
-    A same-identity pair has a == b, so its weight is m[a] ** 2 automatically.
+    Identities are resampled once per replicate, as in the jointly exchangeable dyadic bootstrap
+    (Davezies, D'Haultfoeuille and Guyonvarch, Annals of Statistics, 2021). Each drawn copy is a
+    separate individual carrying its within-identity pairs once, as in an ordinary cluster
+    bootstrap. Pairs between copies of the same identity have no observed data and are absent.
     """
     multiplicity_array = np.asarray(multiplicity, dtype=float)
-    return multiplicity_array[np.asarray(index_a, dtype=int)] * multiplicity_array[np.asarray(index_b, dtype=int)]
+    a, b = np.asarray(index_a, dtype=int), np.asarray(index_b, dtype=int)
+    return multiplicity_array[a] * np.where(a == b, 1, multiplicity_array[b])
 
 
 def _d_statistic(scores: np.ndarray, positive: np.ndarray, in_same: np.ndarray, in_negative: np.ndarray,
@@ -224,9 +228,9 @@ class _Analysed:
 def bootstrap_d(analysed: _Analysed, *, seed: int, replicates: int) -> dict[str, Any]:
     """Two-way pigeonhole bootstrap over identities for D, unweighted and design-weighted.
 
-    Each replicate draws identity_count identities with replacement; pair weights are m_a * m_b, times the
-    design weight in the sensitivity variant. Replicates where either AUC is undefined are counted and
-    excluded from the interval.
+    Each replicate draws identity_count identities with replacement and uses pigeonhole_weights.
+    The sensitivity variant multiplies those weights by the design weights. Replicates where either AUC
+    is undefined are counted and excluded from the interval.
     """
     rng = np.random.default_rng(seed)
     unweighted: list[float] = []

@@ -66,6 +66,8 @@ def main(argv=None) -> int:
                         help="stage-A comparison only, without methods (e) and (f) and P4")
     args = parser.parse_args(argv)
 
+    if args.role == HOLDOUT and args.without_learned:
+        parser.error("--role HOLDOUT cannot use --without-learned because the advance rule requires comparator f")
     if args.role == HOLDOUT and not args.confirm_one_time_holdout:
         parser.error("--role HOLDOUT is the one-time confirmatory analysis; pass --confirm-one-time-holdout to run it")
     if not args.without_learned and not args.learned.exists():

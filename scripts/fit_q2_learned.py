@@ -1,7 +1,8 @@
 """Fit the Q2 learned pair gates (e), (f) and the P4 identity subsets (docs/prd.md, "Q2 protocol").
 
-Owner-local and slow: every (f) fit runs its restarts. HOLDOUT pairs are read without their pair_class and identities,
-so no HOLDOUT label enters the fits; the output holds only posteriors of P(same identity) for TUNE and HOLDOUT pairs.
+Owner-local and slow: every (f) fit runs its restarts. Score-row roles are checked against plan identity_roles;
+HOLDOUT pair_class and identities are not passed into the fits. The output holds only posteriors of P(same identity)
+for TUNE and HOLDOUT pairs.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ DEFAULT_PROVIDER = ROOT / "local_data/czechlynx/czechlynx_real.csv"
 DEFAULT_PREDICTIONS = ROOT / "outputs/m2/side_estimator/predictions.json"
 DEFAULT_OUT_OF_FOLD = ROOT / "outputs/m2/side_estimator/fit_out_of_fold.json"
 DEFAULT_OUTPUT = ROOT / "outputs/m2/q2/learned.json"
+DEFAULT_BALANCED_OUTPUT = ROOT / "outputs/m2/q2/learned_balanced.json"
 
 
 def _git_commit() -> str:
@@ -77,10 +79,13 @@ def main(argv=None) -> int:
     parser.add_argument("--predictions", type=Path, default=DEFAULT_PREDICTIONS, help="adopted S1 predictions")
     parser.add_argument("--out-of-fold", type=Path, default=DEFAULT_OUT_OF_FOLD,
                         help="out-of-fold S1 predictions for FIT images")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--class-balanced", action="store_true",
+                        help="give same-identity and different-identity FIT pairs equal total loss weight")
     parser.add_argument("--restarts", type=int, default=q2_learned.DEFAULT_RESTARTS,
                         help="L-BFGS restarts per (f) fit; the protocol uses 10")
     args = parser.parse_args(argv)
+    args.output = args.output or (DEFAULT_BALANCED_OUTPUT if args.class_balanced else DEFAULT_OUTPUT)
     if args.output.exists():
         parser.error(f"refusing to overwrite existing output: {args.output}")
 
@@ -96,6 +101,8 @@ def main(argv=None) -> int:
         raise ValueError(f"scores schema mismatch: {args.scores}")
     if scores.get("plan_sha256") != pair_scoring.plan_sha256(plan):
         raise ValueError("scores were not produced from this plan")
+    records = [pair for pair in scores["pairs"] if pair["role"] in (q2_gate.FIT_ROLE, *q2_gate.ROLES)]
+    q2_gate.validate_score_roles(records, plan.get("identity_roles", {}))
     predictions_bytes = args.predictions.read_bytes()
     predictions = json.loads(predictions_bytes)
     out_of_fold_bytes = args.out_of_fold.read_bytes()
@@ -113,7 +120,6 @@ def main(argv=None) -> int:
     matrix = side_estimator.feature_matrix(adopted["feature_set"], image_ids, adopted["sources"])
     features = dict(zip(image_ids, matrix))
 
-    records = scores["pairs"]
     document = q2_learned.fit_learned(
         fit_pairs=q2_learned.pair_rows([pair for pair in records if pair["role"] == "FIT"], labelled=True),
         tune_pairs=q2_learned.pair_rows([pair for pair in records if pair["role"] == "TUNE"], labelled=True),
@@ -121,7 +127,7 @@ def main(argv=None) -> int:
         fit_probability=q2_gate._out_of_fold_map(out_of_fold, predictions),
         adopted_probability=q1_decomposition._prediction_map(predictions),
         features=features, side_fit=adopted["side"], flank_fit=adopted["flank"], restarts=args.restarts,
-        progress=_progress(),
+        class_balanced=args.class_balanced, progress=_progress(),
     )
     document.update({
         "plan_sha256": pair_scoring.plan_sha256(plan),
