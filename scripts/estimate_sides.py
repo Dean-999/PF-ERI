@@ -61,6 +61,51 @@ def _summary(report: dict, report_path: Path, predictions_path: Path) -> dict:
     }
 
 
+def _cross_fit(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """Out-of-fold FIT predictions with the adopted S1 configuration (PRD "Q2 protocol")."""
+    predictions_path = args.output / "predictions.json"
+    output_path = args.output / "fit_out_of_fold.json"
+    if output_path.exists():
+        parser.error(f"refusing to overwrite existing output: {output_path}")
+    plan_bytes = args.plan.read_bytes()
+    plan = json.loads(plan_bytes)
+    if plan.get("schema_version") != pair_scoring.PLAN_SCHEMA:
+        raise ValueError(f"plan schema mismatch: {args.plan}")
+    if sha256_file(args.provider) != plan["inputs"]["metadata_csv"]["sha256"]:
+        raise ValueError("provider table differs from the metadata table bound by the plan")
+    labels_bytes = args.labels.read_bytes()
+    predictions_bytes = predictions_path.read_bytes()
+    image_ids = sorted(plan["images"])
+    poses = {image_id(row["path"]): row["pose"] for row in _read_provider(args.provider)}
+    result = side_estimator.cross_fit_predictions(
+        plan=plan, feature_sets=pair_scoring.load_image_feature_sets(plan, args.features),
+        mask_texts=pair_scoring._mask_texts(plan, image_ids), pose_texts=poses,
+        labels_doc=json.loads(labels_bytes), predictions_doc=json.loads(predictions_bytes),
+    )
+    inputs = {
+        "plan": {"path": str(args.plan.resolve()), "sha256": hashlib.sha256(plan_bytes).hexdigest()},
+        "labels": {"path": str(args.labels.resolve()), "sha256": hashlib.sha256(labels_bytes).hexdigest()},
+        "predictions": {"path": str(predictions_path.resolve()),
+                        "sha256": hashlib.sha256(predictions_bytes).hexdigest()},
+        "provider": {"path": str(args.provider.resolve()), "sha256": sha256_file(args.provider)},
+        "features": {
+            "folder": str(args.features.resolve()),
+            "shard_records": {path.name: sha256_file(path) for path in sorted(args.features.glob("shard_*.json"))},
+        },
+    }
+    result["provenance"] = {
+        "pipeline": side_estimator.METHOD,
+        "git_commit": _git_commit(),
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "input_manifest_sha256": _digest(inputs),
+        "inputs": inputs,
+    }
+    _atomic_write_json(result, output_path)
+    print(json.dumps({"output": str(output_path.resolve()), "fit_images": len(result["predictions"]),
+                      "non_converged_fits": len(result["non_converged_fits"])}, indent=2))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", type=Path, default=DEFAULT_PLAN)
@@ -70,7 +115,11 @@ def main(argv=None) -> int:
     parser.add_argument("--provider", type=Path, default=DEFAULT_PROVIDER)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,
                         help="folder for report.json and predictions.json")
+    parser.add_argument("--cross-fit", action="store_true",
+                        help="write fit_out_of_fold.json from the adopted predictions.json in --output")
     args = parser.parse_args(argv)
+    if args.cross_fit:
+        return _cross_fit(parser, args)
     report_path = args.output / "report.json"
     predictions_path = args.output / "predictions.json"
     for path in (report_path, predictions_path):

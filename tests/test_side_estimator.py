@@ -512,3 +512,52 @@ def test_cli_writes_both_outputs_and_refuses_to_overwrite(tmp_path, capsys):
 
     with pytest.raises(SystemExit):
         script.main(arguments)
+
+
+def _cross_fit(world, labels_doc=None):
+    predictions_doc = {"schema_version": se.PREDICTIONS_SCHEMA, "adoption_status": se.ADOPTED,
+                       "chosen_feature_set": "miewid",
+                       "chosen_lambda": {"side": 1.0, "visibility": 1.0, "flank": 1.0}}
+    return se.cross_fit_predictions(
+        plan=world["plan"], feature_sets=world["feature_sets"], mask_texts=world["mask_texts"],
+        pose_texts=world["pose_texts"], labels_doc=labels_doc or world["labels_doc"],
+        predictions_doc=predictions_doc)
+
+
+def test_cross_fit_predicts_each_fit_image_with_the_model_that_excludes_its_identity():
+    world = _toy_world()
+    base = {record["image_id"]: record for record in _cross_fit(world)["predictions"]}
+    images = world["plan"]["images"]
+    fit_ids = sorted(image for image in images if images[image]["role"] == "FIT")
+    assert sorted(base) == fit_ids
+    folds = se.identity_folds(images[image]["identity"] for image in fit_ids)
+    assert all(base[image]["fold"] == folds[images[image]["identity"]] for image in fit_ids)
+    for record in base.values():
+        assert abs(sum(record["side_probabilities"].values()) - 1.0) < 1e-9
+
+    # Flipping the side labels of one identity cannot change its own images' predictions, only other folds'.
+    target = images[fit_ids[0]]["identity"]
+    labels = {image: dict(label) for image, label in world["labels_doc"]["labels"].items()}
+    for image in fit_ids:
+        if images[image]["identity"] == target:
+            labels[image]["side"] = RIGHT if labels[image]["side"] == LEFT else LEFT
+    flipped = {record["image_id"]: record
+               for record in _cross_fit(world, {**world["labels_doc"], "labels": labels})["predictions"]}
+    own_fold = folds[target]
+    for image in fit_ids:
+        same_fold = folds[images[image]["identity"]] == own_fold
+        moved = max(abs(base[image]["side_probabilities"][side] - flipped[image]["side_probabilities"][side])
+                    for side in se.SIDE_CLASSES)
+        if same_fold:
+            assert moved == 0.0
+    assert any(folds[images[image]["identity"]] != own_fold
+               and base[image]["side_probabilities"] != flipped[image]["side_probabilities"] for image in fit_ids)
+
+
+def test_cross_fit_refuses_predictions_that_were_not_adopted():
+    world = _toy_world()
+    with pytest.raises(ValueError, match="not adopted"):
+        se.cross_fit_predictions(
+            plan=world["plan"], feature_sets=world["feature_sets"], mask_texts=world["mask_texts"],
+            pose_texts=world["pose_texts"], labels_doc=world["labels_doc"],
+            predictions_doc={"schema_version": se.PREDICTIONS_SCHEMA, "adoption_status": se.NOT_ADOPTED})

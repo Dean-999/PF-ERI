@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from pferi import q1_decomposition  # noqa: E402
 from pferi.io import _atomic_write_json  # noqa: E402
-from pferi.pair_scoring import plan_sha256  # noqa: E402
+from pferi.pair_scoring import load_native_sharpness, plan_sha256  # noqa: E402
 
 
 HOLDOUT = "HOLDOUT"
@@ -45,25 +45,6 @@ def _digest(payload: dict) -> str:
 def _load_json(path: Path) -> tuple[dict, bytes]:
     raw = path.read_bytes()
     return json.loads(raw), raw
-
-
-def _sharpness(features: Path, digest: str) -> tuple[dict[str, float | None], dict[str, str]]:
-    """Native Laplacian sharpness per planned image from the original shard records, and their hashes."""
-    records = sorted(features.glob("shard_*.json"))
-    if not records:
-        raise ValueError(f"no shard records in {features}")
-    sharpness: dict[str, float | None] = {}
-    hashes: dict[str, str] = {}
-    for path in records:
-        record, raw = _load_json(path)
-        if record.get("plan_sha256") != digest:
-            raise ValueError(f"shard record {path.name} was not produced from this plan")
-        hashes[path.name] = hashlib.sha256(raw).hexdigest()
-        for image, binding in record["bindings"].items():
-            if image in sharpness:
-                raise ValueError(f"image {image} appears in more than one shard record")
-            sharpness[image] = binding["quality"]["value"]
-    return sharpness, hashes
 
 
 def main(argv=None) -> int:
@@ -96,7 +77,7 @@ def main(argv=None) -> int:
     predictions, predictions_bytes = _load_json(args.predictions)
     labels, labels_bytes = _load_json(args.labels)
     targets, targets_bytes = _load_json(args.targets)
-    sharpness, shard_hashes = _sharpness(args.features, plan_sha256(plan))
+    sharpness, shard_hashes = load_native_sharpness(args.features, plan_sha256(plan))
     holdout_diagnostic, holdout_bytes = None, None
     if args.role == HOLDOUT:
         holdout_diagnostic, holdout_bytes = _load_json(args.holdout_diagnostic)

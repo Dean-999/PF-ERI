@@ -1024,6 +1024,26 @@ def extract_counterfactual_shards(plan: dict, output_folder: Path, *, shard_size
     )
 
 
+def load_native_sharpness(features: Path, digest: str) -> tuple[dict[str, float | None], dict[str, str]]:
+    """Native Laplacian sharpness per planned image from the original shard records, and their hashes."""
+    records = sorted(Path(features).glob("shard_*.json"))
+    if not records:
+        raise ValueError(f"no shard records in {features}")
+    sharpness: dict[str, float | None] = {}
+    hashes: dict[str, str] = {}
+    for path in records:
+        raw = path.read_bytes()
+        record = json.loads(raw)
+        if record.get("plan_sha256") != digest:
+            raise ValueError(f"shard record {path.name} was not produced from this plan")
+        hashes[path.name] = hashlib.sha256(raw).hexdigest()
+        for image, binding in record["bindings"].items():
+            if image in sharpness:
+                raise ValueError(f"image {image} appears in more than one shard record")
+            sharpness[image] = binding["quality"]["value"]
+    return sharpness, hashes
+
+
 def load_features(plan: dict, folder: Path) -> tuple[dict, list[dict], list[int]]:
     """Map image IDs to MiewID features over completed shards; also return provenance and gaps."""
     folder = Path(folder)

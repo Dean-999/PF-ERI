@@ -596,6 +596,45 @@ def _majority_side(labels: Mapping[str, Mapping[str, str]]) -> str:
     return max(SIDE_CLASSES, key=lambda side: (counts[side], -SIDE_CLASSES.index(side)))
 
 
+@dataclass(frozen=True)
+class _TrainingData:
+    points: dict[str, dict[str, tuple[float, float]]]
+    bboxes: dict[str, tuple[int, int, int, int]]
+    sources: dict[str, Mapping[str, np.ndarray]]
+    fit_ids: list[str]
+    folds: np.ndarray
+    weak_stats: dict[str, Any]
+    side_target: np.ndarray
+    is_weak: np.ndarray
+    visibility_target: np.ndarray
+    flank_target: np.ndarray
+
+
+def _training_data(images: Mapping[str, Mapping[str, Any]], image_ids: Sequence[str],
+                   feature_sets: Mapping[str, Mapping[str, np.ndarray]], mask_texts: Mapping[str, str],
+                   pose_texts: Mapping[str, str], labels: Mapping[str, Mapping[str, str]],
+                   seed: int) -> _TrainingData:
+    """Feature sources, FIT identity folds and the three head targets, shared by S1 and its cross-fit."""
+    silhouettes = {image: silhouette_feature(decode_mask(mask_texts[image])) for image in image_ids}
+    points = {image: parse_pose(pose_texts[image]) for image in image_ids}
+    bboxes = {image: bbox for image, (_, bbox) in silhouettes.items()}
+    sources = {
+        "silhouette": {image: vector for image, (vector, _) in silhouettes.items()},
+        "dino": feature_sets["dino"], "miewid": feature_sets["miewid"],
+    }
+    fit_ids = [image for image in image_ids if images[image]["role"] == FIT_ROLE]
+    folds_by_identity = identity_folds((images[image]["identity"] for image in fit_ids), seed)
+    folds = np.asarray([folds_by_identity[images[image]["identity"]] for image in fit_ids], dtype=int)
+    weak, weak_stats = weak_side_labels(fit_ids, labels.keys(), points, bboxes)
+    side_target, is_weak = _side_targets(fit_ids, labels, weak)
+    return _TrainingData(
+        points=points, bboxes=bboxes, sources=sources, fit_ids=fit_ids, folds=folds, weak_stats=weak_stats,
+        side_target=side_target, is_weak=is_weak,
+        visibility_target=_field_targets(fit_ids, labels, "visibility", VISIBILITY_CLASSES),
+        flank_target=_field_targets(fit_ids, labels, "flank", FLANK_CLASSES),
+    )
+
+
 def estimate_sides(*, plan: Mapping[str, Any], feature_sets: Mapping[str, Mapping[str, np.ndarray]],
                    mask_texts: Mapping[str, str], pose_texts: Mapping[str, str], labels_doc: Mapping[str, Any],
                    targets_doc: Mapping[str, Any], seed: int = SEED,
@@ -618,21 +657,10 @@ def estimate_sides(*, plan: Mapping[str, Any], feature_sets: Mapping[str, Mappin
             if pair[key] not in images:
                 raise ValueError(f"target pair {pair['pair_id']!r} names an image absent from the plan")
 
-    silhouettes = {image: silhouette_feature(decode_mask(mask_texts[image])) for image in image_ids}
-    points = {image: parse_pose(pose_texts[image]) for image in image_ids}
-    bboxes = {image: bbox for image, (_, bbox) in silhouettes.items()}
-    sources = {
-        "silhouette": {image: vector for image, (vector, _) in silhouettes.items()},
-        "dino": feature_sets["dino"], "miewid": feature_sets["miewid"],
-    }
-
-    fit_ids = [image for image in image_ids if images[image]["role"] == FIT_ROLE]
-    folds_by_identity = identity_folds((images[image]["identity"] for image in fit_ids), seed)
-    folds = np.asarray([folds_by_identity[images[image]["identity"]] for image in fit_ids], dtype=int)
-    weak, weak_stats = weak_side_labels(fit_ids, labels.keys(), points, bboxes)
-    side_target, is_weak = _side_targets(fit_ids, labels, weak)
-    visibility_target = _field_targets(fit_ids, labels, "visibility", VISIBILITY_CLASSES)
-    flank_target = _field_targets(fit_ids, labels, "flank", FLANK_CLASSES)
+    data = _training_data(images, image_ids, feature_sets, mask_texts, pose_texts, labels, seed)
+    points, bboxes, sources, fit_ids, folds = data.points, data.bboxes, data.sources, data.fit_ids, data.folds
+    weak_stats, side_target, is_weak = data.weak_stats, data.side_target, data.is_weak
+    visibility_target, flank_target = data.visibility_target, data.flank_target
 
     fit_log: list[dict[str, Any]] = []
     chosen, side_entries = _select_side(fit_ids, sources, side_target, is_weak, folds, fit_log)
@@ -806,3 +834,121 @@ def estimate_sides(*, plan: Mapping[str, Any], feature_sets: Mapping[str, Mappin
         ],
     }
     return report, predictions
+
+
+OUT_OF_FOLD_SCHEMA = "pferi.side_estimator_out_of_fold.1"
+
+
+def cross_fit_predictions(*, plan: Mapping[str, Any], feature_sets: Mapping[str, Mapping[str, np.ndarray]],
+                          mask_texts: Mapping[str, str], pose_texts: Mapping[str, str],
+                          labels_doc: Mapping[str, Any], predictions_doc: Mapping[str, Any],
+                          seed: int = SEED) -> dict[str, Any]:
+    """Out-of-fold S1 predictions for every FIT image (PRD "Q2 protocol", cross-fitted evidence on FIT).
+
+    The three heads are refitted on each identity-grouped FIT fold with the adopted feature set and lambdas,
+    and each FIT image is predicted by the fold model that excludes its identity. Selection is not repeated.
+    """
+    if predictions_doc.get("schema_version") != PREDICTIONS_SCHEMA:
+        raise ValueError(f"predictions schema must be {PREDICTIONS_SCHEMA!r}")
+    if predictions_doc.get("adoption_status") != ADOPTED:
+        raise ValueError("S1 predictions are not adopted; cross-fitting has nothing to imitate")
+    feature_set = predictions_doc["chosen_feature_set"]
+    lambdas = predictions_doc["chosen_lambda"]
+    images = plan["images"]
+    image_ids = sorted(images)
+    _require_coverage(image_ids, {
+        "MiewID features": feature_sets["miewid"], "DINOv2 features": feature_sets["dino"],
+        "masks": mask_texts, "poses": pose_texts,
+    })
+    labels = _checked_labels(labels_doc, images)
+    data = _training_data(images, image_ids, feature_sets, mask_texts, pose_texts, labels, seed)
+    features = feature_matrix(feature_set, data.fit_ids, data.sources)
+    heads = (
+        ("side", data.side_target, data.is_weak, len(SIDE_CLASSES)),
+        ("visibility", data.visibility_target, np.zeros(len(data.fit_ids), dtype=bool), len(VISIBILITY_CLASSES)),
+        ("flank", data.flank_target, np.zeros(len(data.fit_ids), dtype=bool), len(FLANK_CLASSES)),
+    )
+    probability = {head: np.full((len(data.fit_ids), n_classes), np.nan) for head, _, _, n_classes in heads}
+    log = []
+    for fold in range(N_FOLDS):
+        held_out = data.folds == fold
+        for head, target, is_weak, n_classes in heads:
+            train = (target >= 0) & ~held_out
+            fit = fit_multinomial(features[train], target[train], training_weights(is_weak[train]),
+                                  n_classes=n_classes, lam=float(lambdas[head]))
+            log.append(_fit_entry(head, feature_set, float(lambdas[head]), fold, fit))
+            probability[head][held_out] = predict_proba(fit, features[held_out])
+    return {
+        "schema_version": OUT_OF_FOLD_SCHEMA,
+        "method": METHOD,
+        "status": STATUS,
+        "chosen_feature_set": feature_set,
+        "chosen_lambda": dict(lambdas),
+        "folds": N_FOLDS,
+        "seed": seed,
+        "fits": log,
+        "non_converged_fits": [entry for entry in log if not entry["converged"]],
+        "predictions": [
+            {
+                "image_id": image,
+                "fold": int(data.folds[row]),
+                "side_probabilities": {side: float(probability["side"][row, column])
+                                       for column, side in enumerate(SIDE_CLASSES)},
+                "visibility_probabilities": {value: float(probability["visibility"][row, column])
+                                             for column, value in enumerate(VISIBILITY_CLASSES)},
+                "flank_yes_probability": float(probability["flank"][row, 0]),
+            }
+            for row, image in enumerate(data.fit_ids)
+        ],
+    }
+
+
+ADOPTED_HEAD_TOLERANCE = 1e-6
+
+
+def adopted_heads(*, plan: Mapping[str, Any], feature_sets: Mapping[str, Mapping[str, np.ndarray]],
+                  mask_texts: Mapping[str, str], pose_texts: Mapping[str, str], labels_doc: Mapping[str, Any],
+                  predictions_doc: Mapping[str, Any]) -> dict[str, Any]:
+    """Side and flank heads refitted as estimate_sides fits them, on all FIT training rows with the adopted feature
+    set and lambdas, with the feature sources they read (PRD "Q2 protocol", learned gates).
+
+    The refit must reproduce predictions_doc: for every planned image the side probabilities and the flank
+    probability must agree within ADOPTED_HEAD_TOLERANCE, otherwise ValueError is raised.
+    """
+    if predictions_doc.get("schema_version") != PREDICTIONS_SCHEMA:
+        raise ValueError(f"predictions schema must be {PREDICTIONS_SCHEMA!r}")
+    if predictions_doc.get("adoption_status") != ADOPTED:
+        raise ValueError("S1 predictions are not adopted; the learned gates have no adopted heads")
+    images = plan["images"]
+    image_ids = sorted(images)
+    _require_coverage(image_ids, {
+        "MiewID features": feature_sets["miewid"], "DINOv2 features": feature_sets["dino"],
+        "masks": mask_texts, "poses": pose_texts,
+    })
+    labels = _checked_labels(labels_doc, images)
+    data = _training_data(images, image_ids, feature_sets, mask_texts, pose_texts, labels, SEED)
+    feature_set = predictions_doc["chosen_feature_set"]
+    lambdas = predictions_doc["chosen_lambda"]
+    features = feature_matrix(feature_set, data.fit_ids, data.sources)
+    side_trainable = data.side_target >= 0
+    flank_trainable = data.flank_target >= 0
+    side_fit = fit_multinomial(features[side_trainable], data.side_target[side_trainable],
+                               training_weights(data.is_weak[side_trainable]), n_classes=len(SIDE_CLASSES),
+                               lam=float(lambdas["side"]))
+    flank_fit = fit_multinomial(features[flank_trainable], data.flank_target[flank_trainable],
+                                np.ones(int(flank_trainable.sum())), n_classes=len(FLANK_CLASSES),
+                                lam=float(lambdas["flank"]))
+    side_probability = _predict_all(side_fit, feature_set, image_ids, data.sources)
+    flank_probability = _predict_all(flank_fit, feature_set, image_ids, data.sources)
+    recorded = {record["image_id"]: record for record in predictions_doc["predictions"]}
+    for row, image in enumerate(image_ids):
+        if image not in recorded:
+            raise ValueError(f"S1 predictions hold no record for planned image {image}")
+        record = recorded[image]
+        side_gap = max(abs(record["side_probabilities"][side] - side_probability[row, column])
+                       for column, side in enumerate(SIDE_CLASSES))
+        flank_gap = abs(record["flank_yes_probability"] - flank_probability[row, 0])
+        if max(side_gap, flank_gap) > ADOPTED_HEAD_TOLERANCE:
+            raise ValueError(f"refitted heads do not reproduce the adopted prediction of {image}: "
+                             f"side gap {side_gap:.3g}, flank gap {flank_gap:.3g}")
+    return {"feature_set": feature_set, "side": side_fit, "flank": flank_fit, "sources": data.sources}
