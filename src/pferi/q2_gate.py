@@ -275,6 +275,12 @@ def build_methods(fit: PairTable, tune: PairTable, evaluated: PairTable) -> dict
     }
 
 
+def category_calibration(fit: PairTable) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The fits of method (d) on FIT pairs: one isotonic fit per most probable pair category, as build_methods fits
+    them. isotonic_predict on the fit of a pair's category gives its calibrated P(same identity) from the score."""
+    return _isotonic_by_group(fit, fit.category, len(CATEGORIES))[0]
+
+
 # Accept rules and their selection on TUNE.
 
 def _accepted_counts(values: np.ndarray, mask: np.ndarray, thresholds: np.ndarray) -> np.ndarray:
