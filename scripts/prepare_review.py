@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from pferi.data import event_sides
 from pferi.data.identity_audit import collect_identity_audit, prepare_identity_audit
 from pferi.data.image_attributes import collect_image_attributes, prepare_image_attributes
 
@@ -24,6 +25,13 @@ def main(argv=None):
     audit_collect.add_argument("folder", type=Path)
     audit_collect.add_argument("--answers", type=Path, nargs="+", required=True)
     audit_collect.add_argument("--output", type=Path, help="fresh directory inside folder/private")
+    events_prepare = commands.add_parser("event-sides-prepare", help="prepare a blinded triggering-event review session")
+    events_prepare.add_argument("--catalogue", type=Path, default=event_sides.CATALOGUE)
+    events_prepare.add_argument("--image-root", type=Path, default=event_sides.IMAGE_ROOT)
+    events_prepare.add_argument("--output", type=Path, default=event_sides.OUTPUT)
+    events_collect = commands.add_parser("event-sides-collect", help="validate review answers and write collected/labels.json")
+    events_collect.add_argument("folder", type=Path)
+    events_collect.add_argument("--answers", type=Path, nargs="+", required=True, help="JSON exports; the newest is used")
     args = parser.parse_args(argv)
     if args.command == "image-attributes-prepare":
         receipt = prepare_image_attributes(args.output)
@@ -47,12 +55,26 @@ def main(argv=None):
             "folder": str(args.output.resolve()), "status": receipt["status"], "items": len(receipt["items"]),
             "strata": receipt["strata"],
         }
-    else:
+    elif args.command == "identity-audit-collect":
         output = args.output or args.folder / "private/collected"
         audit = collect_identity_audit(args.folder, args.answers, output)
         result = {
             "folder": str(output), "answers": audit["answers"], "unanswered_items": len(audit["unanswered_item_ids"]),
             "counts": audit["counts"],
+        }
+    elif args.command == "event-sides-prepare":
+        preparation = event_sides.prepare_event_sides(args.output, catalogue=args.catalogue, image_root=args.image_root)
+        result = {
+            "page": str(args.output / preparation["packet"]["page"]),
+            "events": len(preparation["events"]),
+            "events_with_failures": sum(bool(event["failures"]) for event in preparation["events"]),
+        }
+    else:
+        labels = event_sides.collect_event_sides(args.folder, args.answers)
+        result = {
+            "labels": str(args.folder / "collected/labels.json"),
+            "unanswered_events": len(labels["unanswered_event_ids"]),
+            "unanswered_frames": len(labels["unanswered_frame_ids"]),
         }
     print(json.dumps(result, indent=2))
     return 0
