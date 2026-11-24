@@ -41,9 +41,9 @@ def melops_pairs(records: Sequence[Mapping[str, Any]], *, seed: int = SEED) -> l
     return build_pairs(pool, seed=seed, separate="date", separate_different=True) + control_pairs(pool, seed=seed)
 
 
-def control_pairs(records: Sequence[Mapping[str, Any]], *, seed: int = SEED,
-                  cap: int = SAME_IDENTITY_CAP) -> list[dict[str, Any]]:
-    """Same-identity SAME_FLANK pairs with different capture dates, at most cap per individual (seeded)."""
+def control_pairs(records: Sequence[Mapping[str, Any]], *, seed: int = SEED, cap: int = SAME_IDENTITY_CAP,
+                  separate: str = "date") -> list[dict[str, Any]]:
+    """Same-identity SAME_FLANK pairs with different record[separate], at most cap per individual (seeded)."""
     rng = np.random.default_rng(seed)
     groups: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for record in records:
@@ -52,7 +52,7 @@ def control_pairs(records: Sequence[Mapping[str, Any]], *, seed: int = SEED,
     for identity in sorted(groups):
         members = groups[identity]
         candidates = [(first, second) for position, first in enumerate(members) for second in members[position + 1:]
-                      if first["side"] == second["side"] and first["date"] != second["date"]]
+                      if first["side"] == second["side"] and first[separate] != second[separate]]
         if len(candidates) > cap:
             candidates = [candidates[index] for index in sorted(rng.choice(len(candidates), cap, replace=False))]
         pairs.extend({"image_a": first["annotation_id"], "image_b": second["annotation_id"],

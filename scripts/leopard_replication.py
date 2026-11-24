@@ -71,6 +71,11 @@ def main(argv=None) -> int:
     score_parser.add_argument("--plan", type=Path, default=OUTPUT_DIR / "plan.json")
     score_parser.add_argument("--features", type=Path, default=OUTPUT_DIR / "features.npz")
     score_parser.add_argument("--output", type=Path, default=OUTPUT_DIR / "report.json")
+    control_parser = commands.add_parser(
+        "control", help="descriptive recognition control added after the result: same-flank pairs of one leopard")
+    control_parser.add_argument("--plan", type=Path, default=OUTPUT_DIR / "plan.json")
+    control_parser.add_argument("--features", type=Path, default=OUTPUT_DIR / "features.npz")
+    control_parser.add_argument("--output", type=Path, default=OUTPUT_DIR / "control_report.json")
     args = parser.parse_args(argv)
     _refuse_existing(parser, args.output)
 
@@ -113,6 +118,10 @@ def main(argv=None) -> int:
         revision = str(stored["model_revision"])
     if revision != matcher.MIEWID_MODEL_REVISION:
         parser.error(f"features come from MiewID revision {revision}, not the pinned one")
+    if args.command == "control":
+        from pferi.melops_replication import control_pairs
+
+        plan = dict(plan, pairs=plan["pairs"] + control_pairs(plan["annotations"], separate="image_id"))
     result = leopard_replication.score_and_summarise(plan, features)
     report = {"schema_version": REPORT_SCHEMA, "counts": plan["counts"], "result": result,
               "provenance": _provenance({"plan": args.plan, "features": args.features})}
