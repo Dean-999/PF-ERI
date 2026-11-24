@@ -12,7 +12,7 @@ This is the single project-wide PRD for PF-ERI. It owns the goal, scope, R1-R6 d
 
 **Practical motivation.** Re-identification methods developed on targeted surveys transfer poorly to ordinary camera traps (Sarah Huebner, Smithsonian; [scenario note](../local_data/reference/mentor/PF-ERI_Pair-Level_Real-World_Validation_Sarah_Huebner.md), [transcript](../local_data/reference/mentor/Sarah-transcript.txt) lines 79-85). Practitioners already filter images for matchability (Wildbook), and faculty feedback asks why human and automated decisions disagree. A useful contribution must explain where matcher errors come from and show whether pair-level evidence reduces them better than existing filtering.
 
-## Current phase (through 2026-11-30)
+## Current phase
 
 The phase answers two questions on CzechLynx with fixed MiewID:
 
@@ -155,3 +155,108 @@ Why (d) is defined this way (fixed 2026-11-21, after P1 and before any gate is f
 **Compute.** All model loading, feature extraction, inference and training are owner-local; the agent supplies commands with time and memory ceilings. No download is required.
 
 **Claim boundaries.** Results are development-level on CzechLynx, Eurasian lynx and fixed MiewID. They do not establish independent confirmation, transfer from paired surveys or region-level anatomical evidence validity.
+
+## Flank shortcut (closed 2026-11-24 on development roles)
+
+**Question.** Does the fixed matcher rank an animal's opposite flank above a stranger's same flank? If it cannot, its similarity reflects which flank is visible about as much as which animal is shown, which explains why false merges concentrate in SAME_FLANK pairs (Q1) and why no flank-aware gate met the false-merge limit (Q2).
+
+**Statistic.** On one role's main pairs, with the most probable S1 pair category, the probability that a same-identity OPPOSITE_FLANK pair scores above a different-identity SAME_FLANK pair, with ties counted 0.5. A value of 0.5 means the two groups are indistinguishable. FIT uses out-of-fold S1 predictions and TUNE the adopted predictions. The interval is the two-way pigeonhole bootstrap over identities (2,000 replicates, seed 20261112). Implemented in `src/pferi/flank_shortcut.py` and `scripts/flank_shortcut.py`.
+
+**Decision rule.** The owner decided on 2026-11-24 to conclude on FIT and TUNE without a HOLDOUT computation. The shortcut is reported as present on a role when its 95% interval contains 0.5. The claim is therefore development-level.
+
+**Replication on a second species (authorized 2026-11-24).** Leopard ID 2022 on LILA (African leopard, 6,795 images, 430 individuals, CDLA-Permissive-1.0, about 8 GB, COCO format) carries a human viewpoint label and an individual name per annotation. It tests whether the shortcut holds in another bilaterally patterned species, with human side labels instead of S1 estimates, which removes the shared-feature concern. The design is frozen before any feature is extracted:
+- *Annotations.* Every annotation with a nonempty individual name. Side is LEFT for the viewpoint value `left` and RIGHT for `right`; every other value is non-lateral and enters neither group. The counts of all viewpoint values are reported.
+- *Pairs (seed 20261112).* Same-identity OPPOSITE_FLANK pairs are all unordered LEFT–RIGHT annotation pairs of one individual from different images, with a seeded sample of 100 kept for any individual that has more. Different-identity SAME_FLANK pairs are equal in number: a side is drawn uniformly, then two distinct individuals uniformly among those with an annotation on that side, then one such annotation of each uniformly; repeated pairs are redrawn.
+- *Score.* The cosine of the L2-normalized pinned MiewID-msv3 embeddings of the axis-aligned annotation box cropped from the native image (the box rotation is ignored), as for CzechLynx mask rectangles.
+- *Statistic, interval and decision rule.* Those above, unchanged, with human sides as the categories.
+- *Bias directions.* MiewID's training data may include these leopards (training overlap UNKNOWN). Overlap would raise same-identity scores and bias the statistic towards 1, against the shortcut. The dataset has no encounter or site field, so same-identity pairs may share an encounter (bias towards 1), and different-identity pairs may share a site (bias towards 0.5). A value near 0.5 is therefore not explained by training overlap, while a high value is uninterpretable as evidence against the shortcut.
+- *Compute.* The download (about 8 GB) and MiewID extraction are owner-local; only annotations used by a pair are extracted.
+
+**Replication on a species absent from MiewID's listed data (authorized 2026-11-24).** The leopard result could not separate the shortcut from two biases, so the replication is repeated on Melops (Zenodo record 17404087, CC BY 4.0): corkwing wrasse (*Symphodus melops*), photographed from both sides under standardized conditions in a Norwegian capture–mark–recapture programme, 2018–2024. The species is absent from every species list of the MiewID-msv3 card and paper. Identity comes from PIT tags, independent of appearance, and every image carries a capture date and a `side` field. The design is frozen before any image is inspected or any feature is extracted:
+- *Images.* Rows of `Melops_metadata.txt` with `tagged` 1, `suspected_tagloss` 0, `blurry` 0 and `side` left or right, using the provided head crops (`Melops_head.zip`) whole.
+- *Pairs (seed 20261112).* As for the leopards, with two changes that remove same-occasion conditions from both groups: a same-identity OPPOSITE_FLANK pair needs different capture dates, and a different-identity SAME_FLANK draw is redrawn when both images share a capture date. The cap of 100 pairs per individual is kept. Different-identity pairs are drawn only from images that appear in a same-identity pair, so both groups use one image set. This was fixed after the first plan showed 15,525 images to extract, before any image was viewed or any feature extracted.
+- *Score, statistic, interval and decision rule.* As above, with human sides as the categories.
+- *Recognition control (added before extraction).* A statistic near 0.5 could also mean that MiewID cannot recognise individuals of an unseen species at all. The control is the same AUC with same-identity SAME_FLANK pairs (different capture dates, at most 100 per individual, drawn from the planned images, so no extra extraction) in place of the OPPOSITE_FLANK pairs. The outcome is SHORTCUT_PRESENT when the shortcut interval contains 0.5 and the control interval lies entirely above the shortcut interval; NOT_PRESENT when the shortcut interval lies above 0.5; and INCONCLUSIVE otherwise, including when the control interval contains 0.5.
+- *Precondition (stop rule).* The statistic tests the shortcut only if an individual's two sides look different. Before extraction, the head crops of 12 individuals photographed on both sides on one date (seeded draw) are shown side by side. If the two sides look like mirror images in most of them, the replication stops as NOT_APPLICABLE, because a high value would then be expected without any bearing on the shortcut.
+- *Bias directions.* Training overlap is not expected, because the species is unlisted. The date constraint removes shared encounters. Fish photographed under one standardized setup may share imaging conditions across individuals, which pushes the statistic towards 0.5.
+- *Compute.* The metadata (3 MB) and head crops (5.9 GB) are downloaded owner-locally, and MiewID extraction is owner-local.
+
+## Proposed next stage: false-merge control on new identities (not yet authorized)
+
+**Decision it changes.** Q2 closed LIMIT_VIOLATED: rules chosen on TUNE as the most permissive ones that meet both limits exceeded the false-merge limit on HOLDOUT (0.089 for (d)). This stage decides which rule-selection procedure the system uses. The candidates are the current point selection or a risk-controlled procedure, and the stage reports how much coverage false-merge control on new animals costs. It also re-reads Q2 under that procedure, descriptively, because HOLDOUT is already exposed. The long-term goal requires false merges to be controlled on individuals the system has not seen, so this is the most decision-relevant open question.
+
+**Evidence (2026-11-23, TUNE only, no HOLDOUT).** Rules were chosen on half of the TUNE identities and applied to the other half, in 300 random identity-disjoint splits, with calibrations fixed from FIT.
+- The held-out false-merge rate exceeded 0.05 in 61% of splits for (a) and 45% for (d).
+- It exceeded 0.08 in 43% and 20% of splits.
+- The held-out false-split rate exceeded 0.10 in 35% and 44% of splits.
+
+A rule chosen to sit at the limit in-sample, after maximizing coverage, exceeds the limit out of sample about half the time by construction. This is selection optimism, not only a TUNE-size or trap-share problem. The trap-share shift recorded in the Q2 entry adds to it.
+
+**Alternatives considered.**
+- **Coat-pattern class as exclusion evidence.** Rejected as the primary direction on development evidence. Provider coat labels (spotted or marbled, 116 identities, never inconsistent within an identity, absent for foe_carpaths) differ in 31–36% of labelled different-identity FIT/TUNE pairs but in only 4% (FIT, 9/205) and 7% (TUNE, 5/76) of false merges. MiewID already separates coat class, so class evidence could add confident rejections but cannot address false merges. It remains a possible coverage extension.
+- **A location-shortcut test of (f).** De-prioritized. The posteriors of (f) do not track capture distance at fixed score (Spearman about 0.03 on TUNE).
+- **External confirmation.** Blocked: the three candidate datasets lack usable images, masks or cross-camera identities (`outputs/archive/external_sources.json`).
+
+**Procedures compared.** All are model-free and share the frozen methods (a), (d) and (f), their FIT calibrations and the two-threshold family. Only the rule-selection step differs.
+- **Π0 (current).** The most permissive rule whose point false-merge and false-split rates meet the limits on the selection identities.
+- **Π1 (bootstrap upper bound, fixed sequence).** Candidate rules are ordered from conservative to permissive by their coverage on the calibration identities, so the order is fixed before the selection data are seen. They are tested in that order on the selection identities. A rule passes when the one-sided 1 − δ identity-bootstrap upper bounds of both rates meet the limits. Testing stops at the first failure, and the last passing rule is used. Fixed-sequence testing needs no multiplicity correction ([Learn then Test](https://arxiv.org/abs/2110.01052)). The guarantee is asymptotic ([Davezies et al., 2021](https://arxiv.org/abs/1906.11293)).
+- **Π2 (independent units, Learn then Test).** In the selection identities, each identity is used in at most one pair of each class (a seeded random matching), so the retained pairs are independent under identity exchangeability. The same fixed sequence is tested with exact binomial p-values for H₀: rate > limit, computed on the accepted pairs of each class, at level δ. This gives a finite-sample guarantee under that assumption, in the spirit of one-per-group subsampling for hierarchical data ([Dunn, Wasserman and Ramdas, JASA 2023](https://arxiv.org/abs/1809.07441)) and of conformal methods for jointly exchangeable arrays ([2606.11136](https://arxiv.org/abs/2606.11136)). It discards most pairs, so its coverage may be near zero.
+
+**Evaluation design.**
+- The 146 FIT and TUNE identities are split, by identity, into calibration, selection and evaluation sets (40%, 30% and 30%) in 500 seeded partitions.
+- In each partition, calibrations and learned posteriors are refitted or reused on the calibration set only. The learned (f) is reused from its FIT fit, and that partition is reported as optimistic for (f).
+- Each procedure chooses a rule on the selection set, and the rule is evaluated on the evaluation set.
+- HOLDOUT is not used for any choice. After the procedure is frozen, one descriptive HOLDOUT re-reading of Q2 is reported, labelled as exposed.
+- δ = 0.10.
+
+**Success and stop criteria.**
+- A procedure controls the false-merge limit if the held-out rate exceeds 0.05 in at most 10% of partitions, and likewise for the false-split limit at 0.10.
+- Among the procedures that control both limits, the one with the highest median held-out coverage is adopted.
+- If none controls both, the result is NOT_CONTROLLED, and the coverage achievable under control is reported as unavailable at this data size.
+- If only Π2 controls both and its median coverage is below 0.02, the result is CONTROL_INFEASIBLE_AT_THIS_SIZE.
+- Results are reported for (a), (d) and (f).
+
+**Open uncertainties to resolve before freezing.**
+- (1) Whether the fixed order computed on the calibration set is stable enough. This is checked on development partitions as the fraction in which the first failure occurs within the first five rules.
+- (2) Whether conditional binomial p-values are valid for Π2's ratio risks given acceptance. They are valid for independent pairs, because the accepted pairs are then an i.i.d. sample from the conditional distribution. This needs a simulation check like the coverage check of 2026-11-23.
+- (3) Run time of Π1: one bootstrap per candidate rule per partition. Owner-local if it exceeds five minutes.
+
+**Claim boundary.** Development-level on CzechLynx and fixed MiewID. Any guarantee holds under identity exchangeability within CzechLynx. It is not confirmation on other populations.
+
+## Proposed next stage: a flank-aware single camera (authorized 2026-11-23 for stages A and B)
+
+**Headline hypothesis.** One camera that keeps recording until it has a readable view of both flanks of the same animal can do the job of a paired-camera station. "Do the job" means recovering nearly as many correctly identified re-sightings as a paired station at lower operating cost. Paired stations are the standard way to obtain both flanks ([Augustine et al., 2018](https://pubs.usgs.gov/publication/70195979)). The building blocks exist: adaptive clip length in commercial cameras, species-triggered recording, edge re-identification prototypes, and the marking-site practice of [Fležar et al. (2023)](https://pub.epsilon.slu.se/31415/1/flezar-u-et-al-20230731.pdf). The new element is a stopping rule driven by identity evidence, using the saved S1 checkpoint. No published stopping rule of this kind was found (Codex search, 2026-11-23). The claim is tested first at marking sites, where lynx linger, and at ordinary trails as a separate stratum.
+
+**Evidence that motivates it (FIT and TUNE, read-only, 2026-11-23).**
+- Of 146 identities, 123 eventually had both flanks catalogued and 23 never did.
+- Reaching both flanks took a median of 4 encounters and 80 days; the 75th percentile was 264 days, and 21% took more than a year.
+- In the first year after a first sighting, 9% of re-sightings with a readable flank met a catalogue that held only the other flank, against about 1–2% in a mature catalogue. The benefit is therefore largest for young catalogues.
+- All 315 CzechLynx encounters with two or more posed frames come from snpa, 179 of them from trap snpa-52, where 125 show both sides by provider pose. Pose side agreed with S1 on 305 of 308 frames with features. Turning may therefore depend strongly on the site. CzechLynx keeps selected frames only, so it cannot measure waiting time.
+
+**Stage A — turning rate on independent raw sequences (authorized).**
+- *Data.* The public EIDC Chornobyl lynx image catalogue (OGL v3; 306 lynx triggering events at 109 camera locations, 294 with more than one frame), re-downloaded by the owner. Its identities are camera-specific and it has no provider masks. It therefore measures turning only, not identity linkage.
+- *Annotation.* For each event, the owner labels every frame on a blinded page: side (LEFT, RIGHT, FRONT, REAR, OTHER, UNKNOWN), whether the flank pattern is readable (YES, NO, UNKNOWN), and whether one single lynx is visible throughout. Events with more than one lynx, or UNKNOWN continuity, are excluded from the primary estimand and reported. Events whose catalogued frame range is not fully present in the deposit (missing folder, endpoint image or intermediate frames; 35 of 306) are not shown for labelling and are excluded with their source failures listed, because a truncated sequence cannot show whether the lynx turned.
+- *Estimand.* The share of single-lynx multi-frame events that contain at least one readable LEFT frame and at least one readable RIGHT frame. Intervals come from a cluster bootstrap over camera locations, 2,000 replicates, seed 20261112. Also reported: the frame index of the first two-flank completion, and the shares by day period and by location.
+- *Decision.* GO to Stage C if the 95% lower bound of the estimand is at least 0.20, overall or in a prespecified stratum of locations with at least 20 events. STOP the replacement claim for these sites if the 95% upper bound is below 0.10. Anything else is INCONCLUSIVE, and video replay (Stage C) decides.
+
+**Stage B — break-even simulation on CzechLynx (authorized).** Using FIT and TUNE chronologies and S1 predictions, simulate catalogues in which a share p of encounters yields both flanks at first contact, for p between 0 and 0.8. Report how much the first-year opposite-flank-only rate and the time to two-flank completion fall as functions of p, with S1 error rates taken from its TUNE evaluation. This sets the minimum turning rate at which Stage C is worth running. No HOLDOUT data is used.
+
+**Stage C — replay on native video (requires provider data).** Native, untrimmed clips with timing, site type and, where available, synchronized paired footage are requested from the CzechLynx providers. Gates, to be frozen before any replay:
+- Recording time is at least 20% below the strongest fixed-length baseline.
+- Independently verified two-flank yield falls by at most 2 percentage points.
+- False completion is at most 5% of declared completions.
+- If a human-labelled full-clip oracle falls more than 5 points behind the paired station at marking sites, the replacement claim for those sites stops.
+
+**Stage D — paired field trial.** An adaptive single camera runs alongside a conventional pair, with blinded adjudication.
+- Correct re-sighting yield: the 95% lower bound of adaptive minus paired must exceed −5 points.
+- Wrong links among accepted identities: at most 2%.
+- Cost per correct re-sighting must be lower.
+- A trail claim requires the trail stratum to pass on its own.
+
+**Deliverables.** A site turn-propensity map; a break-even simulator; a replay benchmark and an open stopping-rule module using the S1 checkpoint; a field protocol and a station cost model.
+
+**Main risks and checks.**
+- *One trap drives the result.* Confirm what snpa-52 is with the provider and report results without it.
+- *S1 declares completion too early.* Blind-review the frames that triggered a stop, day and night separately.
+- *Trigger latency or energy erases the gain.* Measure both on a bench unit before field hardware.
+- *Density models assume paired cameras.* Two-flank SPIM admits two-flank events only at paired stations, so single-camera two-flank events need an observation-model change before density claims.
