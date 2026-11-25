@@ -33,7 +33,7 @@ def test_partition_groups_keeps_groups_intact_and_is_seeded():
     repeated = q3.partition_groups(groups, np.random.default_rng(17))
 
     assert partitions == repeated
-    assert [len(partition) for partition in partitions] == [8, 6, 6]
+    assert [len(partition) for partition in partitions] == [6, 8, 6]
     assert set().union(*map(set, partitions)) == {identity for group in groups for identity in group}
     assert not (set(partitions[0]) & set(partitions[1]) or set(partitions[0]) & set(partitions[2])
                 or set(partitions[1]) & set(partitions[2]))
@@ -141,7 +141,7 @@ def test_pi1_starts_at_the_strictest_rule_accepting_both_classes():
                            replicates=200, seed=17)["pi1"]
 
     assert rule["tested_thresholds"][0]["threshold"] == 0.99
-    assert rule["status"] == q2.SELECTED and rule["threshold"] == pytest.approx(0.50)
+    assert rule["status"] == q2.SELECTED and rule["threshold"] == pytest.approx(0.00)
 
 
 def test_bootstrap_replicates_without_accepted_pairs_count_as_exceeding():
@@ -296,3 +296,17 @@ def test_partitions_refuse_failed_simulation_before_opening_pair_inputs(tmp_path
         cli["main"](["partitions", "--debug-partitions", "1", "--simulation-report", str(failed),
                      "--plan", str(tmp_path / "absent.json"), "--output", str(output)])
     assert not output.exists()
+
+
+def test_branch_ranks_rank_same_and_different_proposals_separately():
+    selection_posterior = np.array([0.9, 0.8, 0.7, 0.6, 0.5])
+    selection_proposal = np.array([True, True, False, False, False])
+    evaluation_posterior = np.array([0.85, 0.7, 0.55])
+    evaluation_proposal = np.array([True, False, False])
+
+    selection_rank, evaluation_rank = q3.branch_ranks(selection_posterior, evaluation_posterior,
+                                                      selection_proposal, evaluation_proposal)
+
+    # The most confident pair of each branch reaches rank 1, although the DIFFERENT posteriors are all lower.
+    np.testing.assert_allclose(selection_rank, [1.0, 0.5, 1.0, 2 / 3, 1 / 3])
+    np.testing.assert_allclose(evaluation_rank, [0.5, 1.0, 1 / 3])

@@ -38,7 +38,7 @@ SIMULATION_DATASETS = 300
 SIMULATION_REPLICATES = 1000
 SIMULATION_LIMIT = 0.15
 SIMULATION_RISKS = (0.03, 0.05, 0.08)
-SIMULATION_GRID = tuple(round(0.5 + i * 0.01, 2) for i in range(51))
+SIMULATION_GRID = tuple(float(t) for t in q3_gate.THRESHOLDS)  # Q3b: the rank grid 0.00..1.00
 
 
 def _sha256_bytes(raw: bytes) -> str:
@@ -314,7 +314,7 @@ def _simulation_pass(path: Path) -> tuple[dict, bytes]:
         labels = {f"{threshold:.2f}" for threshold in SIMULATION_GRID}
         if not isinstance(risks, dict) or set(risks) != labels or not isinstance(counts, dict) \
                 or set(counts) != labels | {"NO_RULE"}:
-            raise ValueError(f"simulation scenario {name!r} lacks the declared 51-threshold grid")
+            raise ValueError(f"simulation scenario {name!r} lacks the declared threshold grid")
         risk_values = [float(value) for value in risks.values()]
         if name.startswith("constant_"):
             expected = float(name.removeprefix("constant_"))

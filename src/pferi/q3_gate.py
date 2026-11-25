@@ -14,7 +14,10 @@ METHOD_VERSION = "pferi.q3_gate_method.1"
 REPORT_SCHEMA = "pferi.q3_gate_report.1"
 
 
-def partition_groups(groups, rng, fractions=(0.40, 0.30, 0.30)):
+FRACTIONS = (0.30, 0.40, 0.30)  # Q3b: calibration, selection, evaluation
+
+
+def partition_groups(groups, rng, fractions=FRACTIONS):
     """Shuffle intact groups and cut nearest to the target cumulative identity counts."""
     ordered = sorted(tuple(sorted(group)) for group in groups)
     sizes = [len(group) for group in ordered]
@@ -149,7 +152,27 @@ def _posteriors(data, calibration, masks):
                                 fit=fit, tune=selection, evaluated=evaluation,
                                 group_of=lambda t: t.category, n_groups=len(q2.CATEGORIES))
     posterior["d_raw"] = (comparator.tune, comparator.evaluated)
-    return selection, evaluation, posterior
+    ranked = {name + "_rank": branch_ranks(values[0], values[1], selection.proposal_same, evaluation.proposal_same)
+              for name, values in posterior.items()}
+    return selection, evaluation, {**posterior, **ranked}
+
+
+def branch_ranks(selection_posterior, evaluation_posterior, selection_proposal, evaluation_proposal):
+    """Q3b rule value: the within-branch selection ECDF of the posterior of the proposal.
+
+    SAME and DIFFERENT proposals are ranked separately, so a threshold on the rank opens both branches together and
+    the strictest rules already accept a confident pair of each kind.
+    """
+    ranks = []
+    for posterior, proposal in ((selection_posterior, selection_proposal), (evaluation_posterior, evaluation_proposal)):
+        values = np.zeros(len(posterior))
+        for branch in (True, False):
+            reference = np.sort(selection_posterior[selection_proposal == branch])
+            mask = proposal == branch
+            if reference.size:
+                values[mask] = np.searchsorted(reference, posterior[mask], side="right") / reference.size
+        ranks.append(values)
+    return ranks[0], ranks[1]
 
 
 def summarize(partitions):
@@ -180,7 +203,7 @@ def summarize(partitions):
             "outcome": outcome}
 
 
-THRESHOLDS = np.round(np.arange(0.50, 1.001, 0.01), 2)
+THRESHOLDS = np.round(np.arange(0.00, 1.001, 0.01), 2)  # Q3b: thresholds on the within-branch rank
 BOOTSTRAP_LEVEL = 0.90
 SIMULATION_DATASETS = 300
 SIMULATION_IDENTITIES = 44
@@ -329,8 +352,11 @@ def _simulation_score_counts(size):
 def _simulation_risk_curve(score_counts, risk, *, decreasing=False):
     if not decreasing:
         return np.full(len(THRESHOLDS), float(risk)), np.full(len(THRESHOLDS), float(risk))
-    true_risk = np.where(THRESHOLDS <= 0.75, 0.05 + 0.12 * (0.75 - THRESHOLDS),
-                         0.05 - 0.16 * (THRESHOLDS - 0.75))
+    # Falls from 0.08 at the most permissive grid value to 0.01 at the strictest, crossing 0.05 at the midpoint.
+    low, high = float(THRESHOLDS[0]), float(THRESHOLDS[-1])
+    middle = (low + high) / 2
+    true_risk = np.where(THRESHOLDS <= middle, 0.05 + 0.03 * (middle - THRESHOLDS) / (middle - low),
+                         0.05 - 0.04 * (THRESHOLDS - middle) / (high - middle))
     tail_count = np.cumsum(score_counts[::-1])[::-1]
     by_score = np.empty(len(THRESHOLDS), dtype=float)
     by_score[-1] = true_risk[-1]
@@ -489,8 +515,8 @@ def evaluate_partition(data, calibration, selection, evaluation, *, seed):
     if not all(m.any() for m in masks):
         raise ValueError("a partition role contains no pairs")
     sel, eva, post = _posteriors(data, roles[0], masks)
-    methods = {PRIMARY: "adjusted", RAW: "raw", "a_centred_pi1": "centred", POINT: "adjusted",
-               "d_raw_pi1": "d_raw"}
+    methods = {PRIMARY: "adjusted_rank", RAW: "raw_rank", "a_centred_pi1": "centred_rank", POINT: "adjusted_rank",
+               "d_raw_pi1": "d_raw_rank"}
     rules = select_rules({name: post[score][0] for name, score in methods.items()}, sel,
                          procedures={name: "Pi0" if name == POINT else "Pi1" for name in methods},
                          seed=seed, identities=roles[1])

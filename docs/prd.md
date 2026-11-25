@@ -262,6 +262,57 @@ A rule chosen to sit at the limit in-sample, after maximizing coverage, exceeds 
 
 **Claim boundary.** Internal, development-level evaluation on CzechLynx and fixed MiewID. The 500 partitions measure sensitivity to splitting 146 identities, not independent cohorts. TUNE informed the design. Confirmation needs unused lynx identities.
 
+## Q3b: revised design after the Q3 design flaw (declared 2026-11-24, before any Q3b run)
+
+**Status.** A redesign made after the Q3 result was known, because Q3's one-threshold family could not test its question (results record, Q3 correction). It is reported as a post-hoc redesign, not as the frozen Q3.
+
+**Changes from Q3; everything else as in Q3.**
+- *Rule value.* For each method, the posterior of the proposal is replaced by its within-branch rank: the empirical distribution function of the selection pairs' posteriors among pairs with the same proposal (SAME or DIFFERENT), applied to selection and evaluation pairs. A threshold t on this rank, on the grid 0.00, 0.01, …, 1.00, opens both branches together, so the strictest rules accept the most confident pair of each kind and both rates are defined from the start.
+- *Partition shares.* Calibration, selection and evaluation take 30%, 40% and 30% of identities, because the width of the selection bound, not the isotonic calibration, limits Π1.
+- *Simulation check.* Rerun on the new grid before any partition result is read; Q3b stops as SELECTION_NOT_VALID if it fails.
+- *Limits.* The frozen 5% false-merge and 10% false-split limits.
+- *Outcome.* The Q3 outcome rule unchanged (control in at least 90% of partitions for both limits; median coverage gain over (a)-raw Π1 of at least 0.02, positive in at least 75% of partitions).
+
+## Q4: flank-aware hard-negative re-scoring (authorized 2026-11-24, frozen before any training)
+
+**Question.** The flank shortcut makes a stranger on the same flank score like the same animal, and post-hoc thresholds could not undo it (Q2, Q3, Q3b). Q4 asks whether a scoring head trained on frozen MiewID features with **same-flank strangers as hard negatives** lowers same-flank false merges on new identities, relative to raw MiewID and to the same head trained with ordinary negatives. Lowering same-flank false merges is the remedy the diagnosis points to; cross-flank linking is not a goal, because the two flanks carry different patterns.
+
+**Model.** A linear map from the 2,152-d L2-normalized MiewID feature, centred by the FIT mean, to 256 dimensions, initialised with the top 256 FIT principal components; the score is the cosine of the mapped, L2-normalized vectors. The backbone is not trained.
+
+**Training data and loss (FIT only).** FIT representatives and other planned FIT images with confident lateral S1 out-of-fold sides (side probability above 0.8, P(flank YES) above 0.5): 1,470 images of 88 identities. Batches sample identities with at least two images on one side. Loss: batch-hard triplet loss with margin 0.2. For the *flank-aware* head the hardest negative of an anchor is taken only among images of other identities **on the anchor's side**; for the *ordinary* head among all images of other identities. Adam, learning rate 1e-3, weight decay 1e-4, 60 epochs, seed 20261124.
+
+**Selection (TUNE only).** The epoch with the highest TUNE same-flank recognition AUC (same-identity against different-identity SAME_FLANK main pairs, S1 categories) is kept for each head. Nothing else is tuned.
+
+**Evaluation (HOLDOUT, once).** HOLDOUT was used by Q1 and Q2 but never by any Q4 choice; results are a held-out development evaluation, labelled as such. Main pairs, S1 categories, identity bootstrap (2,000 replicates).
+- *H1, same-flank recognition.* Flank-aware head minus raw MiewID, same-flank recognition AUC.
+- *H2, same-flank false merges at matched recall.* For each score, the threshold is set on TUNE so that the fraction of same-identity SAME_FLANK pairs scoring at or above it equals that of raw MiewID at 0.2246. H2 is the flank-aware head's HOLDOUT false-merge rate among different-identity SAME_FLANK pairs minus that of raw MiewID.
+- *H3, the cause.* The same H2 quantity, flank-aware head minus ordinary head.
+- *Reported:* the flank-shortcut statistic and control, and the Q2 comparison rerun with the flank-aware score in place of the raw score (rules chosen on TUNE as in Q2), labelled as a second look at HOLDOUT.
+
+**Outcome.** SUPPORTED if the H1 interval lies above 0, the H2 interval lies below 0 and the H3 interval lies below 0. PARTIAL if H1 and H2 hold but H3 does not (a learned head helps, but not because of flank-aware negatives). NOT_SUPPORTED otherwise.
+
+**Compute.** Training is owner-local (CPU, cached features; the code reports its run time). The agent supplies commands.
+
+## Q5: development of a gate below the 5% limit (authorized 2026-11-25, frozen before any Q5 run)
+
+**Question and role.** Q4 lowered the gate's HOLDOUT false-merge rate from 0.089 to 0.056. HOLDOUT has now been read three times and is not used again for any choice. Q5 develops, on FIT and TUNE identities only, a configuration that keeps false merges below 5% on new identities with useful coverage, and freezes it for a later test on lynx identities never used in this project. Q5 results are internal development evidence, not confirmation.
+
+**Data and partitions.** The 146 FIT and TUNE identities, split by identity group into training (40%), selection (30%) and evaluation (30%) sets, 200 seeded partitions (seed 20261125). A pair belongs to a set only when both identities do.
+
+**Candidates.** All keep the matcher's raw proposal and use the Q2 two-threshold POSTERIOR family on a category calibration ((d)), fitted on the training pairs.
+- *C0, Q2 architecture.* Raw score, point selection (Q2 rule: most permissive rule whose point false-merge ≤ 0.05 and false-split ≤ 0.10 on the selection pairs).
+- *C1, Q4 gate.* Flank-aware head score, point selection.
+- *C2, robust selection on raw.* Raw score; among rules whose one-sided 90% identity-bootstrap upper bounds (500 replicates) of both rates on the selection pairs meet the limits, the one accepting the most selection pairs.
+- *C3, primary: flank-aware head with robust selection.* C1's score with C2's selection.
+
+**Head training inside each partition.** The Q4 flank-aware head, retrained on the training identities' confident lateral images with the Q4 settings and a fixed 5 epochs (the epoch Q4 selected on TUNE), centred by the training-image mean. No HOLDOUT image or score enters.
+
+**Metrics.** On the evaluation pairs: false-merge rate, false-split rate and coverage (PRD definitions). For each candidate: the fraction of partitions with evaluation false-merge rate above 0.05, the fraction with false-split rate above 0.10, and median and quartiles of coverage, with no-rule partitions at coverage 0.
+
+**Freeze rule.** C3 is frozen for the external test if (i) its evaluation false-merge rate exceeds 0.05 in at most 10% of partitions, (ii) its false-split rate exceeds 0.10 in at most 10%, and (iii) its median coverage is at least 0.05. If C3 fails and C2 passes, C2 is frozen and the head is reported as not needed. If neither passes, nothing is frozen, and the result is reported as BELOW_LIMIT_NOT_REACHED_IN_DEVELOPMENT.
+
+**Compute.** Owner-local (head training in every partition); the code reports run time.
+
 ## Proposed next stage: a flank-aware single camera (authorized 2026-11-23 for stages A and B)
 
 **Headline hypothesis.** One camera that keeps recording until it has a readable view of both flanks of the same animal can do the job of a paired-camera station. "Do the job" means recovering nearly as many correctly identified re-sightings as a paired station at lower operating cost. Paired stations are the standard way to obtain both flanks ([Augustine et al., 2018](https://pubs.usgs.gov/publication/70195979)). The building blocks exist: adaptive clip length in commercial cameras, species-triggered recording, edge re-identification prototypes, and the marking-site practice of [Fležar et al. (2023)](https://pub.epsilon.slu.se/31415/1/flezar-u-et-al-20230731.pdf). The new element is a stopping rule driven by identity evidence, using the saved S1 checkpoint. No published stopping rule of this kind was found (Codex search, 2026-11-23). The claim is tested first at marking sites, where lynx linger, and at ordinary trails as a separate stratum.
