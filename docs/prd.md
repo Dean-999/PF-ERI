@@ -317,6 +317,37 @@ A rule chosen to sit at the limit in-sample, after maximizing coverage, exceeds 
 
 **Compute.** Owner-local (head training in every partition); the code reports run time.
 
+## Q6: algorithm development of the re-scoring head (authorized 2026-11-26, frozen before any Q6 run)
+
+**Question.** The Q4 head is a first version: a PCA-initialised linear map that overfits after about five epochs. At equal recall, learning a new distance removed about eight points of same-flank false merges, while restricting negatives to the flank added under one. Q6 asks whether a better-controlled head lowers same-flank false merges further on new identities. It uses FIT and TUNE only; HOLDOUT is not read. A winner is frozen for a test on lynx identities not used in this project. Candidate list and protocol follow a Codex design review (2026-11-26).
+
+**Candidates.** Six challengers in priority order, plus four controls, all on cached features. Training settings follow Q4: identity-side sampler, S1 confidence cuts, Adam 1e-3, weight decay 1e-4, five epochs and identical batch seeds.
+1. *Primary: rank-8 residual adapter, triplet loss.* Score = cosine of unit(x + B A x) for the unit raw feature x, with no centring. A starts as seeded random orthonormal rows, B starts at zero, so the score at step zero equals raw MiewID (checked). Q4's flank-aware batch-hard triplet loss.
+2. *Raw/Q4 blend.* Equal-weight mean of standardised raw and Q4 scores.
+3. *Q4 plus foreground.* 0.75 standardised Q4 + 0.25 standardised foreground-only MiewID cosine (cached counterfactual features).
+4. *Rank-8 residual, multi-similarity loss* (α = 2, β = 50, λ = 0.5, ε = 0.1), same-flank positives and negatives.
+5. *Q4 plus flank-matched S-norm.* For each side, a cohort of one seeded confident image per fitting identity. Each endpoint's Q4 cosine is z-scored against the cohort of its partner's side, and the two z-scores are averaged; ordinary Q4 is used outside SAME_FLANK.
+6. *Q4 plus DINOv2.* 0.90 standardised Q4 + 0.10 standardised DINOv2-S CLS cosine.
+- *Controls:* Q4 flank-aware, Q4 ordinary, PCA-256 projection without training, and raw MiewID.
+- Blend channels are standardised by their mean and standard deviation on fitting-fold different-identity SAME_FLANK pairs. Weights, rank and epochs are design choices, not tuned.
+
+**Protocol.**
+- *Folds.* The 146 FIT and TUNE identities in five folds of intact identity groups (seed 20261126). In rotation j, fold j is evaluated, fold j+1 calibrates and the other three fit (about 88, 29 and 29 identities). Every identity is evaluated once.
+- *Pairs.* The existing main pairs whose two endpoints share a role in the rotation. Class rates are unaffected by the lost balance; gate coverage is affected and is reported with that caveat.
+- *Side estimates.* The existing S1 predictions (FIT cross-fitted by identity group, TUNE from the FIT fit). Results are conditional on them, and this is disclosed.
+- *Primary endpoint.* On each evaluation fold: the false-merge rate among different-identity SAME_FLANK pairs at exactly raw MiewID's same-flank recall at the frozen threshold, read from each score's ROC. Also the within-SAME_FLANK ROC AUC.
+- *Operating endpoint.* The threshold is matched to raw recall on the calibration fold and transferred, and both the achieved recall and the false-merge rate are reported.
+- *Uncertainty.* Fold metrics are averaged with equal weight. Paired identity-bootstrap intervals (2,000 replicates, identities resampled within outer folds, the same draws for every method) are given for differences against Q4 and against raw.
+
+**Decision rule.**
+- *Primary against Q4, one chance.* The rank-8 residual triplet adapter is ADOPTED if its paired 95% interval for the equal-recall false-merge difference against Q4 lies below zero and that for the AUC difference lies above zero. It is RANKING_ONLY if ranking improves but transferred recall falls; otherwise INCONCLUSIVE, and Q4 stays the incumbent. No rank, learning-rate or epoch sweep follows.
+- *Nested choice among the six challengers (secondary).* Inside each outer rotation, the three fitting folds form three inner rotations (fit on two, score the third). A challenger is eligible if its mean inner AUC is at least Q4's and its mean inner false-merge rate is below Q4's by more than one paired bootstrap standard error. The eligible one with the lowest false-merge rate is chosen, ties within one standard error going to the higher priority; otherwise Q4. The chosen method is refitted on the three fitting folds and scored once on the outer fold. The outer performance of this selection procedure is reported, with how often each method was chosen. The ten-method outer table is descriptive.
+- *Gate (descriptive).* For raw, Q4 and the primary: the Q5 robust gate fitted on fitting identities, rule chosen on the calibration fold, with false merges, false splits, coverage and no-rule folds reported. With about 29 calibration identities, abstention is expected.
+
+**Not included, with reasons.** ArcFace, proxy and supervised-contrastive heads: one centre per animal pulls the two different flanks together, and few encounters per flank make them unstable. Pair classifiers on |a − b| and a⊙b: about 4,300 coefficients from dependent pairs. Catalogue re-ranking: a different, catalogue-level endpoint. Last-block fine-tuning and local-marking matchers (WildMatch, about five GPU-hours on CzechLynx): deferred until a cached comparison justifies the cost.
+
+**Compute.** Owner-local; head fits take seconds, and the code reports run time.
+
 ## Proposed next stage: a flank-aware single camera (authorized 2026-11-23 for stages A and B)
 
 **Headline hypothesis.** One camera that keeps recording until it has a readable view of both flanks of the same animal can do the job of a paired-camera station. "Do the job" means recovering nearly as many correctly identified re-sightings as a paired station at lower operating cost. Paired stations are the standard way to obtain both flanks ([Augustine et al., 2018](https://pubs.usgs.gov/publication/70195979)). The building blocks exist: adaptive clip length in commercial cameras, species-triggered recording, edge re-identification prototypes, and the marking-site practice of [Fležar et al. (2023)](https://pub.epsilon.slu.se/31415/1/flezar-u-et-al-20230731.pdf). The new element is a stopping rule driven by identity evidence, using the saved S1 checkpoint. No published stopping rule of this kind was found (Codex search, 2026-11-23). The claim is tested first at marking sites, where lynx linger, and at ordinary trails as a separate stratum.
