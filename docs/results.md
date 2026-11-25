@@ -34,7 +34,7 @@ Context from frozen HOLDOUT results: different-identity SAME_FLANK pairs merged 
 Limits:
 - Development roles only, by owner decision; HOLDOUT was not computed for this statistic.
 - Categories come from S1, whose features include MiewID's, so category errors may correlate with matcher scores.
-- In the Q1 identity audit, 3 of 15 same-flank false merges looked like reference errors, so part of the same-flank merge rate may reflect identity labels rather than the matcher.
+- In the Q1 identity audit, 3 of 15 same-flank false merges looked like reference errors in the blinded pass; a non-blind re-review kept 1 of the 3. Part of the same-flank merge rate may still reflect identity labels rather than the matcher.
 - The shortcut is shown for one species, one dataset and one matcher; the leopard replication did not reproduce it.
 
 ## Phase engineering closure: S1 checkpoint (R2) and stage-wise reproduction (R6)
@@ -164,7 +164,7 @@ Intervals are identity-bootstrap intervals (PRD, Uncertainty).
 | False splits, estimated SAME_FLANK (1) | 1 | 0 | 0 |
 | False splits, other categories (24) | 2 | 1 | 21 |
 
-Among the false splits outside SAME_FLANK, 21 of 24 could not be judged by eye either. Where sides differ, the human annotator also lacks shared evidence, which is consistent with the evidence-limited mechanism. Three of the 15 audited same-flank false merges look like the same animal labelled as two identities, so part of the high same-flank merge rate may be reference error rather than matcher error. The audit is small and has one cautious annotator. It is reported as an observation; no rates are adjusted.
+Among the false splits outside SAME_FLANK, 21 of 24 could not be judged by eye either. Where sides differ, the human annotator also lacks shared evidence, which is consistent with the evidence-limited mechanism. Three of the 15 audited same-flank false merges look like the same animal labelled as two identities, so part of the high same-flank merge rate may be reference error rather than matcher error. The audit is small and has one cautious annotator. It is reported as an observation; no rates are adjusted. **Non-blind re-review (2026-11-24).** The owner re-examined those three pairs knowing their dataset labels ([re-review record](../local_data/annotations/identity_audit/private/collected/rereview.json), SHA256 5920076d…). Two were judged different animals (lynx_125/lynx_069 and lynx_023/lynx_241) and one the same animal (lynx_172/lynx_040). One of the 15 therefore remains a possible reference error. The blinded record is unchanged, and the re-review is not blinded.
 
 Limits:
 - All categories come from the S1 estimator. Its features include MiewID's, so estimator errors may correlate with matcher errors.
