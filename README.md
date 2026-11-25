@@ -4,11 +4,16 @@ Active GitHub repository: [Dean-999/PF-ERI](https://github.com/Dean-999/PF-ERI).
 
 ## Question
 
-PF-ERI asks whether explicit pair-level evidence assessment lets a fixed wildlife identity matcher make more reliable identity decisions, at the same false-merge and false-split constraints, than image-quality filtering, matcher-confidence filtering or ordinary learned risk prediction. The first study is limited to Eurasian lynx in [CzechLynx](https://arxiv.org/abs/2506.04931) ordinary camera-trap images, unlinked photographs, provider identity references and fixed MiewID. The [project PRD](docs/prd.md) owns the definitions, R1-R6 deliverables and protocol; the [result record](docs/results.md) owns closed-stage decisions.
+**Main finding (revised 2026-11-25).** A widely used wildlife re-identification matcher, MiewID, largely recognises which flank of a lynx it sees rather than which lynx. Within a flank it separates same from different animals with probability about 0.91; across flanks, an animal's opposite flank and a stranger's same flank are indistinguishable (about 0.5). This flank shortcut concentrates false merges in same-flank comparisons, the comparisons practitioners trust. PF-ERI now asks how strong the shortcut is, what it costs identity decisions, and whether re-scoring that targets it reduces the cost. The study uses Eurasian lynx in [CzechLynx](https://arxiv.org/abs/2506.04931) ordinary camera-trap images, provider identity references and fixed MiewID. The [project PRD](docs/prd.md) owns the definitions, R1-R6 deliverables and protocol; the [result record](docs/results.md) owns closed-stage decisions.
 
-**Current phase.** The [PRD](docs/prd.md#current-phase) defines two questions on CzechLynx with fixed MiewID: (Q1) what fraction of matcher errors on ordinary camera-trap pairs are evidence-limited (opposite or non-lateral sides, limited visibility), background-associated or residual model errors; (Q2) whether a pair-level evidence gate gives higher coverage at a false-merge rate of at most 0.05 and a false-split rate of at most 0.10 than matcher confidence, image quality, single-image identifiability and an equally resourced learned risk model. Models are trained on FIT identities, selected on TUNE and evaluated once on 165 held-out identities. The motivation is the practitioner gap recorded with Sarah Huebner (Smithsonian): re-identification developed on targeted surveys transfers poorly to ordinary camera traps.
+**How the question changed.** The project began by asking whether a pair-level evidence gate lets the fixed matcher make more reliable decisions than image-quality, matcher-confidence or learned-risk filtering. That gate did not hold a 5% false-merge limit on held-out identities (Q2 LIMIT_VIOLATED), nor under risk-controlled rule selection. The pair-level view is what exposed the flank shortcut: it appears only when pairs are separated by their flank relation, and no single-image quality measure can see it.
 
-Phase results: P1 SUPPORTED, the side and visibility estimator S1 ADOPTED, Q1 COMPLETED and Q2 LIMIT_VIOLATED on HOLDOUT with P4 SUPPORTED (see the [result record](docs/results.md)). A development-level M+E+policy demonstration exists. No scientific benefit of the pair-level gate is established, and no result is independently confirmed.
+**Results.** All on development-level evidence; nothing is independently confirmed.
+- **Flank shortcut.** Present on development identities, on 151 held-out identities (0.551 [0.496, 0.607] against a same-flank control of 0.909), with human flank labels and between different traps. Absent from a general-purpose DINOv2 backbone.
+- **Cost.** On held-out identities, 46% of distinct lynx photographed on the same flank pass the matcher's threshold, and the pair-level gate reaches 8.9% false merges.
+- **Remedy (Q4, SUPPORTED).** A linear head on frozen features, trained with same-flank strangers as hard negatives, lowers same-flank false merges from 45.9% to 38.5% at unchanged recall, and the gate's false-merge rate from 8.9% to 5.6%.
+- **Verification below 5%.** Not reachable with the 146 development identities (Q5); it needs lynx identities not used here.
+- **Earlier stages.** P1 SUPPORTED, S1 ADOPTED, Q1 COMPLETED and P4 SUPPORTED (see the [result record](docs/results.md)).
 
 ## Repository layout
 
@@ -24,6 +29,11 @@ Phase results: P1 SUPPORTED, the side and visibility estimator S1 ADOPTED, Q1 CO
 - `src/pferi/q1_decomposition.py` and `scripts/decompose_q1.py`: the Q1 failure decomposition.
 - `src/pferi/q2_gate.py`, `src/pferi/q2_learned.py`, `scripts/compare_gates.py` and `scripts/fit_q2_learned.py`: the Q2 gate comparison, learned gates and the P4 learning curve.
 - `src/pferi/pair_demo.py` and `scripts/demo_pair.py`: the pair demonstration (R3).
+- `src/pferi/flank_shortcut.py`, `scripts/flank_shortcut.py` and `scripts/plot_flank_shortcut.py`: the flank-shortcut statistic, its robustness analyses and figure.
+- `src/pferi/leopard_replication.py`, `src/pferi/melops_replication.py` and their scripts: second-species replications.
+- `src/pferi/q3_gate.py` and `scripts/q3_gate.py`: risk-controlled gate selection (Q3, Q3b).
+- `src/pferi/q4_rescoring.py` and `scripts/q4_rescoring.py`: flank-aware re-scoring heads (Q4); `src/pferi/q5_development.py` and `scripts/q5_development.py`: development partitions below the 5% limit (Q5).
+- `manuscript/`: the LaTeX manuscript draft (`tectonic main.tex`).
 - `src/pferi/reproduction.py` and `scripts/reproduce.py`: the stage-wise reproduction checker (R6).
 - `configs/resources.yaml`: local resource locations.
 - `docs/`: [PRD](docs/prd.md), [result record](docs/results.md), [faculty and researcher feedback](docs/mentor_feedback.md), and `sources/` literature and migration ledgers.
