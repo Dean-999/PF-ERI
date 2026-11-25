@@ -348,6 +348,40 @@ A rule chosen to sit at the limit in-sample, after maximizing coverage, exceeds 
 
 **Compute.** Owner-local; head fits take seconds, and the code reports run time.
 
+## Q7: local marking matches fused with MiewID (authorized 2026-11-26, frozen before any Q7 extraction)
+
+**Question.** Global descriptors compress a lynx into one vector and can score two strangers on the same flank alike. Local keypoint matching compares the arrangement of markings directly. Q7 asks whether fusing calibrated MiewID cosine with calibrated local match counts lowers same-flank false merges on new identities, against raw MiewID and the Q6 rank-8 residual adapter.
+
+**Evidence and choice (2026-11-26).** The choice rests on a survey of open-source code and papers and a Codex design review.
+- *WildFusion* (wildlife-tools; [Cermak et al., 2024](https://arxiv.org/abs/2408.12934)) fuses calibrated global and local scores. Its closed-set top-1 was 77.8 → 90.9 on LeopardID2022 and 75.5 → 84.0 on average over 17 datasets. MegaDescriptor with ALIKED alone reached 83.0.
+- On CzechLynx unseen identities ([WildMatch](https://arxiv.org/abs/2610.07384)), top-5 was 19.6 for MegaDescriptor, 32.6 for WildFusion, 40.4 for default LoMa and 46.1 for adapted LoMa.
+- Top AnimalCLEF 2025/2026 lynx pipelines combine MiewID with ALIKED or DISK and LightGlue.
+- *Ranked options.* (a) calibrated MiewID + ALIKED–LightGlue + DISK–LightGlue; (b) (a) plus the adapter channel; (c) a ridge-logistic pair scorer; (d) LoMa or WildMatch; (e) fine-tuning MiewID, which is impractical on the owner's CPU and changes the matcher under study.
+- (a) is primary. (b) and (c) are descriptive rows.
+
+**Scorer (frozen).**
+- *Images.* The native RGB provider-mask bounding-box crop (as in pair scoring), resized to 512 × 512. The mask is resized to the same grid by nearest neighbour; pixels are not masked.
+- *Keypoints.* Frozen ALIKED and DISK, each with its own pretrained LightGlue (kornia). Up to 256 points per extractor per image are detected, points whose centre falls outside the mask are discarded, and no padding points are added. Counts before and after masking are recorded.
+- *Pair score.* Per matcher, the number of returned correspondences with confidence > 0.5. A successful extraction with no eligible match counts as 0, and decode, mask or model failures get an explicit failure status.
+- *Calibration and fusion.* On fitting-identity SAME_FLANK main pairs, one isotonic map per channel (raw cosine, ALIKED count, DISK count) against provider identity, with equal class weight, PCHIP interpolation between levels and clipping at the ends. Fusion is the mean of the three calibrated values. It is a ranking score, not a field probability.
+- *Flank routing.* Local fusion applies only to pairs whose S1 category is SAME_FLANK. Other pairs keep the global score, and local evidence never promotes a SAME decision outside SAME_FLANK. An eligible pair with a technical failure uses the calibrated global score and is routed to review in the gate; failures are reported.
+- *Pairs.* Every eligible main pair; no top-B shortlist.
+
+**Runtime check (owner-run, before any accuracy is read).** On about 200 development images and 500 development pairs: time extraction and cached matching separately, and record peak memory and retained points. Also verify a zero-point case and that reloaded features reproduce the counts. If the two-matcher design does not fit the owner's time budget, the frozen fallback is MiewID + ALIKED only, decided on timing alone.
+
+**Development protocol.** Q6's five rotations (seed 20261126, FIT and TUNE only): maps fitted on the three fitting folds, threshold transferred from the calibration fold, evaluation on the outer fold. Q6 rotation-specific adapter scores are reused. Endpoints follow Q6: the same-flank false-merge rate at exactly raw recall at 0.2246 (Q6 tie convention) with tie-aware AUC, and the transferred threshold with achieved recall and false-merge rate. Paired identity bootstrap with 2,000 replicates and the same draws for every score. Also reported on the same pairs: global-only, each global-plus-one-local combination, local-only, (b) and (c); different-trap and same-trap pairs; the share of genuine pairs with zero local matches; and failure counts.
+
+**Decision rule (frozen).**
+- RANKING_IMPROVEMENT: against each of raw MiewID and the adapter, the paired 95% interval of the fusion-minus-comparator false-merge rate lies below zero, and the AUC interval lies above zero.
+- OPERATING_IMPROVEMENT: additionally, the transferred false-merge rate is below both comparators', with transferred recall at least raw's (point estimate).
+- RANKING_ONLY: only the first rule passes. INCONCLUSIVE otherwise, with any clear adverse result recorded.
+
+**Gate (its own claim).** The Q5 development test is repeated with the fused score as the gate value. The raw proposal is kept, along with Q5's two-threshold robust selection and its freeze criteria (false merges above 5% in at most 10% of partitions, false splits above 10% in at most 10%, median coverage at least 5%).
+
+**HOLDOUT, once, after freezing.** Final fit: maps and adapter on FIT, threshold on TUNE, all comparators scored together on the 165 HOLDOUT identities, with the same decision rule. HOLDOUT is labelled a held-out development evaluation: it was protected from all Q6 and Q7 choices, but it informed earlier stages. HOLDOUT images are extracted only after the freeze. *Closed 2026-11-25 without this step:* the development result was adverse against both comparators, so the owner decided not to run HOLDOUT (results record, Q7).
+
+**Compute and software.** Owner-local. The packages are kornia (≥ 0.8.3, with the project's torch 2.8) and the ALIKED, DISK and LightGlue weights downloaded by kornia; the owner installs and downloads them. Features are cached per image and extractor, keyed by image ID, image and mask hashes, crop transform, settings and weight version, and pair counts are cached once for reuse across folds. Licences: LightGlue Apache-2.0, DISK Apache-2.0, ALIKED BSD-3-Clause. The MiewID use basis remains as recorded in the result record (rights note).
+
 ## Proposed next stage: a flank-aware single camera (authorized 2026-11-23 for stages A and B)
 
 **Headline hypothesis.** One camera that keeps recording until it has a readable view of both flanks of the same animal can do the job of a paired-camera station. "Do the job" means recovering nearly as many correctly identified re-sightings as a paired station at lower operating cost. Paired stations are the standard way to obtain both flanks ([Augustine et al., 2018](https://pubs.usgs.gov/publication/70195979)). The building blocks exist: adaptive clip length in commercial cameras, species-triggered recording, edge re-identification prototypes, and the marking-site practice of [Fležar et al. (2023)](https://pub.epsilon.slu.se/31415/1/flezar-u-et-al-20230731.pdf). The new element is a stopping rule driven by identity evidence, using the saved S1 checkpoint. No published stopping rule of this kind was found (Codex search, 2026-11-23). The claim is tested first at marking sites, where lynx linger, and at ordinary trails as a separate stratum.
