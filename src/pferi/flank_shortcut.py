@@ -38,6 +38,30 @@ def most_probable_categories(pairs: Sequence[Mapping[str, Any]],
     return [CATEGORIES[index] for index in np.argmax(probabilities, axis=1)]
 
 
+def human_side_records(labels: Mapping[str, Mapping[str, str]]) -> dict[str, dict[str, Any]]:
+    """One-hot side records from human labels; UNKNOWN side or a flank other than YES yields LIMITED pairs."""
+    records = {}
+    for image, label in labels.items():
+        probabilities = dict.fromkeys(SIDE_CLASSES, 0.0)
+        if label["side"] in probabilities:
+            probabilities[label["side"]] = 1.0
+        records[image] = {"side_probabilities": probabilities,
+                          "flank_yes_probability": 1.0 if label["flank"] == "YES" else 0.0}
+    return records
+
+
+def outcome(result: Mapping[str, Any]) -> str:
+    """The frozen rule: shortcut interval contains 0.5 and the control interval lies entirely above it."""
+    shortcut, control = result["interval_95"], (result["control"] or {}).get("interval_95")
+    if shortcut is None or control is None:
+        return "INCONCLUSIVE"
+    if shortcut[0] <= 0.5 <= shortcut[1] and control[0] > shortcut[1]:
+        return "SHORTCUT_PRESENT"
+    if shortcut[0] > 0.5:
+        return "NOT_PRESENT"
+    return "INCONCLUSIVE"
+
+
 def flank_shortcut(pairs: Sequence[Mapping[str, Any]], predictions: Mapping[str, Mapping[str, Any]], *,
                    seed: int = DEFAULT_SEED, replicates: int = DEFAULT_REPLICATES) -> dict[str, Any]:
     """Summarise one role's main pairs: cell sizes and median scores, and the shortcut AUC with its interval."""

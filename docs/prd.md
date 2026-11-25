@@ -164,6 +164,13 @@ Why (d) is defined this way (fixed 2026-11-21, after P1 and before any gate is f
 
 **Decision rule.** The owner decided on 2026-11-24 to conclude on FIT and TUNE without a HOLDOUT computation. The shortcut is reported as present on a role when its 95% interval contains 0.5. The claim is therefore development-level.
 
+**Robustness analyses (frozen 2026-11-24, before computation).** The statistic, the recognition control and the Melops outcome rule (SHORTCUT_PRESENT when the shortcut interval contains 0.5 and the control interval lies entirely above it; NOT_PRESENT when the shortcut interval lies above 0.5; INCONCLUSIVE otherwise) are applied unchanged to four further analyses, each reported separately:
+- *R1, held-out identities.* HOLDOUT main pairs with S1 categories. HOLDOUT is exposed by Q1 and Q2, but this statistic has not been computed on it.
+- *R2, human categories.* The 3,840 nominated FIT and TUNE pairs of P1, whose 288 images all carry human labels, with pair categories from the human side and flank labels instead of S1.
+- *R3, different traps.* FIT, TUNE and HOLDOUT main pairs whose two images come from different traps.
+- *R4, a second backbone.* FIT and TUNE main pairs scored by the cosine of the cached DINOv2-S CLS features instead of MiewID.
+No analysis changes the development result above.
+
 **Replication on a second species (authorized 2026-11-24).** Leopard ID 2022 on LILA (African leopard, 6,795 images, 430 individuals, CDLA-Permissive-1.0, about 8 GB, COCO format) carries a human viewpoint label and an individual name per annotation. It tests whether the shortcut holds in another bilaterally patterned species, with human side labels instead of S1 estimates, which removes the shared-feature concern. The design is frozen before any feature is extracted:
 - *Annotations.* Every annotation with a nonempty individual name. Side is LEFT for the viewpoint value `left` and RIGHT for `right`; every other value is non-lateral and enters neither group. The counts of all viewpoint values are reported.
 - *Pairs (seed 20261112).* Same-identity OPPOSITE_FLANK pairs are all unordered LEFT–RIGHT annotation pairs of one individual from different images, with a seeded sample of 100 kept for any individual that has more. Different-identity SAME_FLANK pairs are equal in number: a side is drawn uniformly, then two distinct individuals uniformly among those with an annotation on that side, then one such annotation of each uniformly; repeated pairs are redrawn.
@@ -222,6 +229,38 @@ A rule chosen to sit at the limit in-sample, after maximizing coverage, exceeds 
 - (3) Run time of Π1: one bootstrap per candidate rule per partition. Owner-local if it exceeds five minutes.
 
 **Claim boundary.** Development-level on CzechLynx and fixed MiewID. Any guarantee holds under identity exchangeability within CzechLynx. It is not confirmation on other populations.
+
+## Q3: flank-adjusted, risk-controlled gate (authorized 2026-11-24)
+
+**Question.** Q2 failed for two separable reasons: same-flank pairs score higher regardless of identity (the flank shortcut), and rules chosen at the limit on selection identities overshoot on new ones (selection optimism, previous section). Q3 asks whether a gate that removes the flank component from the score and selects its rule with an identity-level upper bound controls false merges on new identities at useful coverage. The paper's main finding remains the flank shortcut; Q3 is the remedy it motivates.
+
+**Exploratory evidence (2026-11-24, FIT fit, TUNE test, recorded before freezing; disclosed as having informed the design).** Removing one ridge-LDA LEFT–RIGHT direction (ridge 1e-2) from centred, L2-normalized MiewID features raised TUNE coverage at an oracle 5% false-merge threshold from 0.276 (raw) and 0.308 (centred only) to 0.330, and from 0.227 to 0.269 on different-trap pairs. Removing the top principal component instead gave 0.274. Cross-flank recognition stayed at about 0.71, so the gain is a score-offset correction, not better linking of an animal's two sides. With an oracle threshold per pair category, raw, centred and adjusted scores reached 0.304, 0.324 and 0.330: the adjustment and category thresholds are substitutes. A within-animal direction (NAP) gave 0.326, side-matched S-norm 0.319 and AS-norm 0.290. Two or five directions did not help, ten hurt. A direction fitted on the 306 human-labelled lateral FIT images only had cosine 0.897 with the S1-based one and gave 0.324.
+
+**Scores (fitted on calibration identities only).**
+- *raw*: the frozen MiewID cosine.
+- *centred*: cosine after subtracting the calibration mean of the L2-normalized features.
+- *adjusted*: centred features with one ridge-LDA LEFT–RIGHT direction (ridge 1e-2) projected out, then cosine. The direction is fitted on calibration-identity images with a human side label LEFT or RIGHT and flank readable YES, so no S1 prediction enters it.
+
+**Gates.** The matcher's proposal is unchanged: SAME when the raw cosine is at least 0.22459454708274787. A gate only accepts the proposal or sends the pair to review, with the Q2 metric definitions and the Q2 two-threshold POSTERIOR family. *(a)-score*: a pooled isotonic calibration of the score to P(same identity), fitted on calibration identities. *(d)-raw*: the Q2 category calibration of the raw score with the existing S1 predictions; S1 was trained on FIT identities that may fall in an evaluation set, which favours this comparator.
+
+**Rule family and selection procedures.** A rule accepts a proposal when the calibrated posterior of the proposal (P(same) for SAME proposals, 1 − P(same) for DIFFERENT proposals) is at least t, with t on the grid 0.50, 0.51, …, 1.00. Π0 chooses the smallest t whose point false-merge and false-split rates on the selection pairs meet both limits. Π1 tests t from 1.00 downward in that fixed order. A rule passes when the one-sided 90% percentile identity-bootstrap upper bounds (1,000 replicates, the PRD's dyadic weights) of both rates on the selection pairs meet the limits, and testing stops at the first failure; the last passing t is used. When no rule passes, the gate accepts nothing. (d)-raw Π0 with the Q2 two-threshold family is reported as the Q2 architecture. *Amendment (2026-11-24, before the formal run).* A five-partition pipeline check showed that the sequence began at t = 1.00, where the selection pairs held no or one or two accepted different-identity pairs, so Π1 stopped at its first rule in three of five partitions; only selection-stage tests were inspected, not evaluation results. Testing now starts at the strictest t at which the selection pairs accept at least one pair of each identity class (the Q2 eligibility condition), and a bootstrap replicate with no accepted pair of a class counts as rate 1, because it cannot certify the limit. The simulation check is rerun under the amended rule.
+
+**Primary method and comparisons.** The method is (a)-adjusted under Π1.
+- *Contribution test 1 (score):* (a)-adjusted Π1 against (a)-raw Π1.
+- *Contribution test 2 (selection):* (a)-adjusted Π1 against (a)-adjusted Π0, for control.
+- Reported comparators: (a)-centred Π1, (d)-raw Π1, (d)-raw Π0 (the Q2 architecture).
+
+**Evaluation design.** The 146 FIT and TUNE identities are split by identity group (groups of identities that share an encounter stay together) into calibration, selection and evaluation sets (40%, 30%, 30%) in 500 seeded partitions (seed 20261124). Means, directions and calibrations are fitted on calibration, rules are chosen on selection, and error rates and coverage are measured on evaluation pairs. HOLDOUT is used for no choice; after freezing, one descriptive HOLDOUT reading, labelled exposed, uses FIT+TUNE for calibration and selection.
+
+**Pre-run simulation check.** Before the partitions are run, Π1 is applied to simulated pair sets with the actual identity counts per role, identity random effects and clustered rare errors, at true false-merge risks of 0.03, 0.05 and 0.08. Π1 counts as risk-controlling only if the true false-merge risk of the rule it selects exceeds 0.05 in at most 15% of simulations. If it fails, Q3 stops as SELECTION_NOT_VALID before any partition result is read.
+
+**Outcome (frozen).**
+- *SUCCESS:* (a)-adjusted Π1 exceeds the false-merge limit 0.05 in at most 10% of partitions and the false-split limit 0.10 in at most 10%, and its coverage minus that of (a)-raw Π1 has a median of at least 0.02 and is positive in at least 75% of partitions.
+- *CONTROLLED_NO_GAIN:* control holds but the coverage condition fails.
+- *NOT_CONTROLLED:* control fails.
+- Partitions with no passing rule count as coverage 0 and are reported; undefined rates are reported, never imputed.
+
+**Claim boundary.** Internal, development-level evaluation on CzechLynx and fixed MiewID. The 500 partitions measure sensitivity to splitting 146 identities, not independent cohorts. TUNE informed the design. Confirmation needs unused lynx identities.
 
 ## Proposed next stage: a flank-aware single camera (authorized 2026-11-23 for stages A and B)
 
