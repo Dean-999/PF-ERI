@@ -18,7 +18,7 @@
 \maketitle
 
 \begin{abstract}
-Photographic identification of spotted animals relies on a simple safeguard: compare left flanks with left flanks and right flanks with right flanks. We show that a state-of-the-art multispecies re-identification model largely recognises which flank it sees rather than which animal. On Eurasian lynx from the CzechLynx dataset, the frozen MiewID matcher separates photographs of the same individual from those of different individuals with probability 0.91 when both show the same flank, but only 0.53 when an animal's opposite flank is compared with a stranger's same flank, which is chance level. As a consequence, 46\% of distinct lynx photographed on the same flank pass the matcher's threshold on held-out identities, twice the rate of opposite-flank pairs and four times that of pairs with limited flank evidence, and no flank-aware decision gate held a 5\% false-merge limit. On African leopards, whose images come from the platform that supplied the model's training data, the effect is weaker (0.97 to 0.78). [Q3 remedy: to be completed after the frozen evaluation.]
+Photographic identification of spotted animals relies on a simple safeguard: compare left flanks with left flanks and right flanks with right flanks. We show that a state-of-the-art multispecies re-identification model largely recognises which flank it sees rather than which animal. On Eurasian lynx from the CzechLynx dataset, the frozen MiewID matcher separates photographs of the same individual from those of different individuals with probability 0.91 when both show the same flank, but only 0.53 when an animal's opposite flank is compared with a stranger's same flank, which is chance level. The shortcut holds on held-out identities, with human flank labels and between different camera traps, and is absent from a general-purpose image backbone. As a consequence, 46\% of distinct lynx photographed on the same flank pass the matcher's threshold on held-out identities, twice the rate of opposite-flank pairs and four times that of pairs with limited flank evidence, and no flank-aware decision gate held a 5\% false-merge limit. Threshold-level fixes did not remove the problem: rules selected at the limit overshot it on new animals, and risk-controlled selection could only stay safe by abstaining. Targeting the cause instead, a scoring head trained on the frozen features with same-flank strangers as hard negatives lowered same-flank false merges from 45.9\% to 38.5\% at unchanged recall and the gate's false-merge rate from 8.9\% to 5.6\%. Showing a rate below 5\% on new animals requires identities beyond those available here. On African leopards, whose images come from the platform that supplied the model's training data, the effect is weaker (0.97 to 0.78).
 \end{abstract}
 
 \section{Introduction}
@@ -28,7 +28,7 @@ We ask a simple question: when such a model calls two photographs similar, is it
 \begin{enumerate}
   \item A diagnostic, the flank-shortcut statistic, which compares an animal's opposite flank with a stranger's same flank, together with a same-flank recognition control.
   \item Evidence that the matcher falls to chance level across flanks on lynx while recognising lynx well within a flank, and that this concentrates false merges in exactly the comparisons practitioners trust.
-  \item A remedy that removes the flank component from the score and selects its operating point with an identity-level upper bound. [Q3: to be completed.]
+  \item A remedy aimed at the cause: a scoring head on frozen features, trained with same-flank strangers as hard negatives, which lowers same-flank false merges and brings a flank-aware gate close to a 5\% false-merge limit, together with evidence that threshold-level fixes alone cannot.
 \end{enumerate}
 
 \section{Data and methods}
@@ -44,6 +44,12 @@ Let $s$ be the matcher score. The flank-shortcut statistic is
   \Phi = P\bigl(s(\text{same animal, opposite flank}) > s(\text{different animal, same flank})\bigr),
 \end{equation}
 with ties counted one half; $\Phi = 0.5$ means the two groups are indistinguishable. The recognition control replaces the first group by same-animal, same-flank pairs. Intervals use the identity bootstrap for dyadic data \citep{davezies2021exchangeable}: identities are resampled once per replicate, different-identity pairs are weighted by the product of their identities' multiplicities and same-identity pairs by one multiplicity (2,000 replicates).
+
+\subsection{Decision gates and their evaluation}
+The matcher's proposal (SAME or DIFFERENT at the frozen threshold) is never changed. A gate only accepts the proposal or routes the pair to review. For a set of pairs, the false-merge rate is the share of accepted different-identity pairs that were proposed SAME, the false-split rate is the share of accepted same-identity pairs that were proposed DIFFERENT, and coverage is the share of pairs accepted. The limits, 5\% for false merges and 10\% for false splits, were fixed before any gate was trained. The flank-aware gate calibrates the score to the probability of a correct proposal separately for each pair category (isotonic regression) and accepts a proposal when that probability exceeds a threshold, with separate thresholds for SAME and DIFFERENT proposals, chosen on TUNE as the most permissive rule meeting both limits.
+
+\subsection{Flank-aware re-scoring}
+A linear map from the 2,152-dimensional normalised MiewID feature to 256 dimensions is trained on frozen features of FIT images with a confidently predicted lateral flank (1,470 images of 88 identities). The map is initialised with the top principal components; the score is the cosine of the mapped vectors. Training uses a batch-hard triplet loss with margin 0.2 in which an anchor's hardest negative is drawn only from other animals photographed on the anchor's flank. A control head uses unrestricted negatives. The training epoch is chosen on TUNE by same-flank recognition, and both heads were then evaluated once on HOLDOUT. Same-flank false merges are compared at thresholds set on TUNE to give each score the same same-flank recall as the raw matcher at its frozen threshold.
 
 \section{Results}
 \subsection{The matcher recognises the flank}
@@ -81,14 +87,40 @@ On the 165 HOLDOUT identities (21,752 pairs), distinct lynx photographed on the 
 \subsection{A second species}
 On Leopard ID 2022 (414 individuals, human viewpoint labels), changing the flank lowered recognition from 0.968 [0.956, 0.978] to 0.781 [0.747, 0.812]: a large loss, but not chance level. These images come from the Wildbook platform that supplied MiewID's training data, which is consistent with, but does not establish, training exposure; same-animal pairs may also share an encounter, because the images carry no dates.
 
-\subsection{A remedy: flank-adjusted, risk-controlled gating}
-[Q3: frozen design in docs/prd.md; results to be inserted after the evaluation.]
+\subsection{Thresholds alone do not fix it}
+The flank-aware gate failed on held-out identities because a rule selected at the limit on 50 TUNE identities overshot it on new animals. Selecting rules with an identity-bootstrap upper bound instead of a point estimate removed the overshoot only by abstaining. In a revised design (an earlier version could not test the question and was withdrawn), across 500 identity-disjoint splits of the 146 development identities, the bounded gate chose no rule in 415. Because the shortcut also makes an animal's opposite flank look like a stranger, confident DIFFERENT proposals include same-animal pairs, which limits control of false splits as well.
+
+\subsection{Re-scoring targets the cause}
+On the held-out identities, the flank-aware head raised same-flank recognition from 0.909 to 0.927 (difference 0.018 [0.008, 0.029]) and lowered the false-merge rate among distinct same-flank lynx from 0.459 to 0.385 (difference $-0.075$ [$-0.117$, $-0.031$]), while its same-flank recall (0.948) stayed at least that of the raw matcher (0.945) (Table~\ref{tab:remedy}). The control head trained with unrestricted negatives reached 0.423. At exactly equal held-out recall, however, the two heads differed by less than one point (0.373 against 0.381), so most of the benefit comes from re-scoring itself and only a small part from restricting negatives to the same flank. Used as the gate's score, with the matcher's proposals and the TUNE-selected rule unchanged in procedure, the flank-aware head lowered the gate's false-merge rate from 0.089 [0.057, 0.129] to 0.056 [0.032, 0.091] at coverage 0.119 (against 0.138); the limit now lies within the interval. This was a further reading of the held-out identities.
+
+\begin{table}[t]
+  \centering
+  \small
+  \begin{tabular}{lccc}
+    \toprule
+    Held-out identities & Raw MiewID & Ordinary head & Flank-aware head \\
+    \midrule
+    Same-flank recognition (AUC) & 0.909 & 0.925 & 0.927 \\
+    Same-flank false-merge rate & 0.459 & 0.423 & 0.385 \\
+    Same-flank recall & 0.945 & 0.952 & 0.948 \\
+    Gate false-merge rate & 0.089 & -- & 0.056 \\
+    Gate coverage & 0.138 & -- & 0.119 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Re-scoring on the 165 held-out identities. Same-flank rates use thresholds set on TUNE to match the raw matcher's same-flank recall.}
+  \label{tab:remedy}
+\end{table}
+
+\subsection{How far the remedy can be verified here}
+To find a configuration that stays below 5\% on new animals, we retrained the head and selected the gate within 200 identity-disjoint splits of the development identities, without touching the held-out set. No configuration met the prespecified rule of at most 10\% of splits above the limit at a median coverage of at least 5\%. The bounded gate on the re-scored head exceeded the limit in only 6\% of splits, but it chose no rule in 169 of 200. Where it did choose one, the limit was exceeded in 39\% of splits. With about 44 identities per selection and evaluation set, false-merge rates vary too much between splits to certify 5\%; that test needs lynx identities not used in this study.
 
 \section{Discussion}
-[To be written after Q3.]
+Comparing like with like is the core safeguard of photographic identification, and it is also where a widely used re-identification model is least reliable. The matcher's similarity carries a large flank component: a stranger on the same flank looks as similar as the same animal on its other flank. The general-purpose backbone we tested does not share this behaviour, which points to re-identification training rather than to image embeddings in general. For monitoring programmes the practical consequence is that automated matches between same-flank photographs need the strictest scrutiny, not the least.
+
+The failure is not one of thresholds. Thresholds chosen on a few dozen animals overshoot on new ones at any target, and procedures that guard against this can only do so by accepting almost nothing. Correcting the score itself, by training on exactly the confusions the diagnosis identifies, lowered same-flank false merges and moved a flank-aware gate from confidently above a 5\% limit to within reach of it. The remaining gap is one of evidence rather than direction: certifying a rate below 5\% on new animals requires more identities than one dataset of 146 development animals provides.
 
 \section{Limitations}
-The flank-shortcut statistic is a development-level result on FIT and TUNE identities. Pair categories come from S1, whose inputs include the matcher's features, so category errors may correlate with matcher scores. The study uses one dataset, one species for the main result and one matcher. The held-out evaluation set has been used for the Q1 and Q2 analyses, so any later reading of it is descriptive.
+The primary flank-shortcut result uses development identities; its held-out reading came after the held-out set had served earlier analyses, and the re-scoring evaluation and gate rerun are further readings of the same set, so all held-out results are development-level rather than independent confirmation. Pair categories come from S1, whose inputs include the matcher's features; the human-label analysis addresses this only on development pairs. The re-scoring head is linear, was trained on 88 identities and overfit after about five epochs. The main result concerns one species, one dataset and one matcher, and the leopard comparison cannot separate the weaker effect from training exposure or shared encounters. In a blinded audit, one in 15 same-flank false merges may reflect an identity-reference error.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
