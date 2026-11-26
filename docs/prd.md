@@ -364,6 +364,27 @@ Erasure met the decision-gain rule on development identities (results record). T
 
 **Compute.** Seconds on CPU. `scripts/flank_shortcut.py --probe`, writing `outputs/m2/flank_shortcut/probe.json`.
 
+## Cross-flank retrieval: can erasure link an animal's two flanks? (designed and authorized by the owner 2026-11-26, frozen before computation)
+
+**Question.** For species whose flanks differ, a left-flank and a right-flank photograph of one animal usually cannot be linked, which is why partial-identity capture–recapture models exist (Augustine et al. 2018). Erasure raised cross-flank matching Φ from 0.55 to 0.70 on held-out identities. The earlier retrieval test mixed all candidates, so same-flank matches dominated it. This test asks directly whether erasure helps to find an animal's other flank. Development sets only, cached features; HOLDOUT is not read.
+
+**Design, per development set.**
+- *Sides.* An image is lateral when its most probable side under the side estimator is LEFT or RIGHT and its flank-readable probability is at least 0.5 (out-of-fold predictions on D1, adopted predictions on D2).
+- *Queries and gallery.* Each lateral image is a query. Its gallery is every lateral image of the opposite side from another encounter. Queries whose identity has no such image are excluded.
+- *Scores.* Raw MiewID cosine, and cosine after erasing the side direction estimated on the other development set (human labels), as in the erasure section.
+- *Endpoints.* Top-1 and top-5 accuracy, meaning that at least one image of the query's identity ranks in the first one or five. The share expected by chance is reported for reference: each query's number of same-identity gallery images divided by gallery size, averaged.
+- *Uncertainty.* The gallery is fixed. Queries are reweighted by their identity's multiplicity in an identity bootstrap (2,000 replicates, seed 20261134), with paired differences erased − raw.
+
+**Rule (frozen).** CROSS_FLANK_GAIN when the top-1 difference interval lies above 0 on both sets; CROSS_FLANK_LOSS when it lies below 0 on either; NO_CROSS_FLANK_CHANGE otherwise.
+
+**Descriptive.** The same with sides from skeleton keypoints instead of the side estimator, which never sees MiewID.
+
+**What can change.** CROSS_FLANK_GAIN lets the manuscript state that erasure improves linking of an animal's two flanks. Otherwise no such claim is made. No earlier disposition changes.
+
+*Closed 2026-11-26:* NO_CROSS_FLANK_CHANGE (results record).
+
+**Compute.** Seconds on CPU. `scripts/flank_shortcut.py --cross-flank`, writing `outputs/m2/flank_shortcut/cross_flank.json`.
+
 ## Two formal results on the bonus (declared 2026-11-26 after the decomposition, second-matcher and Q8 results; authorized by the owner 2026-11-26)
 
 Both are post-hoc. They are labelled as such in the manuscript, and they change no earlier disposition.

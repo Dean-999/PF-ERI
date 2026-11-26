@@ -1082,6 +1082,90 @@ def probe(args, parser) -> int:
     return 0
 
 
+def cross_flank(args, parser) -> int:
+    """Cross-flank retrieval, raw and after side-direction erasure (PRD section of that name)."""
+    import glob
+
+    import numpy as np
+
+    from pferi import side_estimator
+    from pferi.data.core import image_id
+    from pferi.data.image_attributes import _read_provider
+    from pferi.side_estimator import SIDE_CLASSES
+
+    paths = {"predictions": args.predictions, "out_of_fold": args.out_of_fold,
+             "plan": ROOT / "outputs/m2/pair_scoring/plan.json",
+             "labels": ROOT / "local_data/annotations/image_attributes/private/collected/labels.json",
+             "provider": ROOT / "local_data/czechlynx/czechlynx_real.csv"}
+    raw = {name: path.read_bytes() for name, path in paths.items()}
+    docs = {name: json.loads(raw[name]) for name in ("predictions", "out_of_fold", "plan", "labels")}
+    if hashlib.sha256(raw["provider"]).hexdigest() != docs["plan"]["inputs"]["metadata_csv"]["sha256"]:
+        parser.error("provider table differs from the metadata table bound by the pair plan")
+    plan = docs["plan"]["images"]
+    s1_by_role = {"FIT": {r["image_id"]: r for r in docs["out_of_fold"]["predictions"]},
+                  "TUNE": {r["image_id"]: r for r in docs["predictions"]["predictions"]}}
+    human = {image: label["side"] for image, label in docs["labels"]["labels"].items()
+             if label["side"] in ("LEFT", "RIGHT")}
+    skeleton = {}
+    for row in _read_provider(paths["provider"]):
+        side = side_estimator.pose_side(side_estimator.parse_pose(row["pose"]))
+        if side is not None:
+            skeleton[image_id(row["path"])] = side
+    vectors, hashes = {}, {}
+    for shard in sorted(glob.glob(str(ROOT / "outputs/m2/pair_scoring/features/features_*.npz"))):
+        hashes[os.path.relpath(shard, ROOT)] = hashlib.sha256(Path(shard).read_bytes()).hexdigest()
+        with np.load(shard, allow_pickle=False) as stored:
+            ids, array = stored["image_ids"].tolist(), stored["miewid"]
+            for index in [i for i, image in enumerate(ids) if plan[image]["role"] in ROLES]:
+                vector = array[index].astype(np.float64)
+                vectors[ids[index]] = vector / np.linalg.norm(vector)
+
+    def estimator_side(record):
+        side = SIDE_CLASSES[int(np.argmax([record["side_probabilities"][name] for name in SIDE_CLASSES]))]
+        return side if side in ("LEFT", "RIGHT") and record["flank_yes_probability"] >= 0.5 else None
+
+    analyses = {}
+    for role, direction_role in (("FIT", "TUNE"), ("TUNE", "FIT")):
+        images = sorted(i for i in vectors if plan[i]["role"] == role)
+        identities = [plan[i]["identity"] for i in images]
+        encounters = [plan[i]["encounter"] for i in images]
+        matrix = np.stack([vectors[i] for i in images])
+        labelled = sorted(i for i in human if plan[i]["role"] == direction_role and i in vectors)
+        u = flank_shortcut.side_direction(flank_shortcut.side_means(
+            np.stack([vectors[i] for i in labelled]), [human[i] for i in labelled],
+            [plan[i]["identity"] for i in labelled]))
+        erased = flank_shortcut.project(matrix, u)
+        for source, sides in (("side_estimator", [estimator_side(s1_by_role[role][i]) for i in images]),
+                              ("skeleton", [skeleton.get(i) for i in images])):
+            outcomes = {"raw": flank_shortcut.cross_flank_outcomes(matrix, identities, encounters, sides),
+                        "erased": flank_shortcut.cross_flank_outcomes(erased, identities, encounters, sides)}
+            if not np.array_equal(outcomes["raw"]["query"], outcomes["erased"]["query"]):
+                raise ValueError("raw and erased cross-flank retrieval must use the same queries")
+            query_identities = [identities[q] for q in outcomes["raw"]["query"]]
+            analyses[f"{source}_{role}"] = {
+                "images": len(images), "direction_role": direction_role,
+                "gallery_sides": {side: sum(s == side for s in sides) for side in ("LEFT", "RIGHT")},
+                **flank_shortcut.weighted_metric_summary(outcomes, ("top1", "top5", "chance"), query_identities,
+                                                         "raw", seed=20261134)}
+    outcome = flank_shortcut.cross_flank_outcome(
+        [analyses[f"side_estimator_{role}"]["difference_from_reference"]["erased"]["top1"]["interval_95"]
+         for role in ROLES])
+    payload = {"schema_version": "pferi.flank_cross_flank.1", "method_version": METHOD_VERSION,
+               "analyses": analyses, "outcome": outcome, "feature_shard_sha256": hashes}
+    _report("cross_flank.json", payload, paths, raw, parser)
+
+    def short(entry):
+        return f"{entry['point']:.3f} [{entry['interval_95'][0]:.3f}, {entry['interval_95'][1]:.3f}]"
+
+    for name, entry in analyses.items():
+        print(name, entry["queries"], "queries,", entry["identities"], "identities")
+        for method in ("raw", "erased"):
+            print("  ", method, {k: short(v) for k, v in entry["methods"][method].items()})
+        print("   erased - raw", {k: short(v) for k, v in entry["difference_from_reference"]["erased"].items()})
+    print("outcome", outcome)
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scores", type=Path, default=DEFAULT_SCORES)
@@ -1108,7 +1192,11 @@ def main(argv=None) -> int:
     parser.add_argument("--holdout-erasure", action="store_true",
                         help="one held-out check of the erasure, writing holdout_erasure.json (run once)")
     parser.add_argument("--probe", action="store_true", help="strong linear side probe, writing probe.json")
+    parser.add_argument("--cross-flank", action="store_true",
+                        help="cross-flank retrieval, writing cross_flank.json")
     args = parser.parse_args(argv)
+    if args.cross_flank:
+        return cross_flank(args, parser)
     if args.probe:
         return probe(args, parser)
     if args.holdout_erasure:

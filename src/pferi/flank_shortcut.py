@@ -704,3 +704,71 @@ def probe_outcome(miewid_intervals, megadescriptor_intervals) -> str:
     if all(i[0] > 0.6 for i in megadescriptor_intervals):
         return "SIDE_READABLE_IN_BOTH"
     return "INCONCLUSIVE"
+
+
+def cross_flank_outcomes(vectors: np.ndarray, identities: Sequence[str], encounters: Sequence[str],
+                         sides: Sequence[str | None]) -> dict[str, np.ndarray]:
+    """Per-query retrieval of an animal's other flank (PRD, cross-flank retrieval).
+
+    Lateral queries are ranked against lateral images of the opposite side from other encounters; queries
+    whose identity has no such image are dropped. Returns top-1 and top-5 hits and the chance share.
+    """
+    identities, encounters = np.asarray(identities), np.asarray(encounters)
+    sides = np.asarray([side if side in ("LEFT", "RIGHT") else "" for side in sides])
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    if not (np.isfinite(vectors).all() and (norms > 0).all()):
+        raise ValueError("cross-flank retrieval needs finite, non-zero embeddings")
+    unit = vectors / norms
+    rows = {"query": [], "top1": [], "top5": [], "chance": []}
+    for query in np.flatnonzero(sides != ""):
+        opposite = "RIGHT" if sides[query] == "LEFT" else "LEFT"
+        gallery = np.flatnonzero((sides == opposite) & (encounters != encounters[query]))
+        genuine = identities[gallery] == identities[query]
+        if not genuine.any():
+            continue
+        ranked = np.argsort(-(unit[gallery] @ unit[query]), kind="stable")[:5]
+        rows["query"].append(int(query))
+        rows["top1"].append(bool(genuine[ranked[0]]))
+        rows["top5"].append(bool(genuine[ranked].any()))
+        rows["chance"].append(float(genuine.mean()))
+    return {key: np.asarray(value) for key, value in rows.items()}
+
+
+def weighted_metric_summary(outcomes: Mapping[str, Mapping[str, np.ndarray]], metrics: Sequence[str],
+                            query_identities: Sequence[str], reference: str, *, seed: int,
+                            replicates: int = DEFAULT_REPLICATES) -> dict[str, Any]:
+    """Means of per-query metrics with an identity bootstrap over queries (fixed gallery), paired across methods."""
+    query_identities = np.asarray(query_identities)
+    groups = sorted(set(query_identities))
+    index = np.searchsorted(groups, query_identities)
+
+    def means(weights):
+        return {m: {k: float(np.average(o[k].astype(float), weights=weights)) for k in metrics}
+                for m, o in outcomes.items()}
+
+    point = means(np.ones(len(index)))
+    rng = np.random.default_rng(seed)
+    draws = []
+    for _ in range(replicates):
+        multiplicity = np.bincount(rng.integers(0, len(groups), size=len(groups)), minlength=len(groups))
+        draws.append(means(multiplicity[index].astype(float)))
+
+    def interval(get):
+        return [float(v) for v in np.percentile([get(d) for d in draws], INTERVAL_PERCENTILES)]
+
+    return {"queries": int(len(index)), "identities": len(groups), "seed": seed, "replicates": replicates,
+            "methods": {m: {k: {"point": point[m][k], "interval_95": interval(lambda d, m=m, k=k: d[m][k])}
+                            for k in metrics} for m in outcomes},
+            "difference_from_reference": {
+                m: {k: {"point": point[m][k] - point[reference][k],
+                        "interval_95": interval(lambda d, m=m, k=k: d[m][k] - d[reference][k])} for k in metrics}
+                for m in outcomes if m != reference}}
+
+
+def cross_flank_outcome(top1_differences) -> str:
+    """The frozen cross-flank retrieval rule over the per-set top-1 difference intervals."""
+    if any(i[1] < 0 for i in top1_differences):
+        return "CROSS_FLANK_LOSS"
+    if all(i[0] > 0 for i in top1_differences):
+        return "CROSS_FLANK_GAIN"
+    return "NO_CROSS_FLANK_CHANGE"

@@ -492,3 +492,24 @@ def test_side_probe_reads_a_planted_side_and_not_noise():
     assert probe_outcome([[0.85, 0.95], [0.82, 0.9]], [[0.45, 0.55], [0.4, 0.58]]) == "CONTRAST_HOLDS"
     assert probe_outcome([[0.85, 0.95], [0.82, 0.9]], [[0.65, 0.75], [0.62, 0.7]]) == "SIDE_READABLE_IN_BOTH"
     assert probe_outcome([[0.85, 0.95], [0.82, 0.9]], [[0.55, 0.65], [0.4, 0.58]]) == "INCONCLUSIVE"
+
+
+def test_cross_flank_retrieval_searches_only_the_opposite_side_of_other_encounters():
+    from pferi.flank_shortcut import cross_flank_outcome, cross_flank_outcomes, weighted_metric_summary
+
+    vectors = np.array([[1.0, 0.0], [1.0, 0.05], [0.9, 0.4], [0.0, 1.0], [1.0, 0.02], [0.5, 0.5]])
+    identities = ["x", "x", "x", "y", "z", "x"]
+    encounters = ["e1", "e2", "e3", "e4", "e5", "e1"]
+    sides = ["LEFT", "LEFT", "RIGHT", "RIGHT", "RIGHT", None]
+    result = cross_flank_outcomes(vectors, identities, encounters, sides)
+    # Query 0 (x, LEFT) searches RIGHT images of other encounters: 2 (x), 3 (y), 4 (z); z is closest.
+    assert result["query"].tolist() == [0, 1, 2]
+    assert result["top1"].tolist() == [False, False, True]
+    assert result["top5"].tolist() == [True, True, True]
+    assert result["chance"].tolist() == pytest.approx([1 / 3, 1 / 3, 1.0])
+    summary = weighted_metric_summary({"raw": result, "same": result}, ("top1",), ["x", "x", "x"], "raw",
+                                      seed=1, replicates=10)
+    assert summary["methods"]["raw"]["top1"]["point"] == pytest.approx(1 / 3)
+    assert cross_flank_outcome([[0.01, 0.05], [0.02, 0.06]]) == "CROSS_FLANK_GAIN"
+    assert cross_flank_outcome([[-0.01, 0.05], [0.02, 0.06]]) == "NO_CROSS_FLANK_CHANGE"
+    assert cross_flank_outcome([[-0.05, -0.01], [0.02, 0.06]]) == "CROSS_FLANK_LOSS"
