@@ -91,6 +91,154 @@ def flank_shortcut(pairs: Sequence[Mapping[str, Any]], predictions: Mapping[str,
     }
 
 
+CELLS = ("SS", "SO", "DS", "DO")
+RANK_CONTRASTS = {"flank_among_strangers": ("DS", "DO"), "cross_flank_identity": ("SO", "DO"),
+                  "recognition_control": ("SS", "DS"), "shortcut": ("SO", "DS")}
+DIFFERENCES = {"flank_among_strangers": (("DS", 1), ("DO", -1)), "flank_among_genuine": (("SS", 1), ("SO", -1)),
+               "cross_flank_identity": (("SO", 1), ("DO", -1)), "within_flank_identity": (("SS", 1), ("DS", -1)),
+               "interaction": (("SS", 1), ("SO", -1), ("DS", -1), ("DO", 1)), "shortcut_gap": (("SO", 1), ("DS", -1))}
+
+
+def decomposition(pairs: Sequence[Mapping[str, Any]], categories: Sequence[str], *, threshold: float | None,
+                  seed: int = DEFAULT_SEED, replicates: int = DEFAULT_REPLICATES) -> dict[str, Any]:
+    """Identity-by-flank 2 x 2 decomposition of matcher scores (PRD, "Identity-by-flank decomposition").
+
+    Cells: S/D for same/different identity, S/O for SAME_FLANK/OPPOSITE_FLANK; LIMITED pairs are dropped.
+    Rank contrasts are weighted AUCs, decision contrasts are differences of the shares proposed SAME
+    (score >= threshold), score contrasts are differences of mean scores. All use the same bootstrap draws.
+    """
+    if len(categories) != len(pairs):
+        raise ValueError("one category per pair is required")
+    relation = {SAME_FLANK: "S", OPPOSITE_FLANK: "O"}
+    kept = [(pair, ("S" if pair["pair_class"] == SAME_IDENTITY else "D") + relation[category])
+            for pair, category in zip(pairs, categories) if category in relation]
+    if any((pair["pair_class"] == SAME_IDENTITY) != (pair["identity_a"] == pair["identity_b"]) for pair, _ in kept):
+        raise ValueError("pair_class disagrees with the pair identities")
+    scores = np.array([pair["score"] for pair, _ in kept], dtype=float)
+    cell = np.array([name for _, name in kept])
+    members = {name: cell == name for name in CELLS}
+    if not all(mask.any() for mask in members.values()):
+        raise ValueError("every cell of the decomposition needs at least one pair")
+    identities = sorted({pair[key] for pair, _ in kept for key in ("identity_a", "identity_b")})
+    index = {identity: position for position, identity in enumerate(identities)}
+    index_a = np.array([index[pair["identity_a"]] for pair, _ in kept], dtype=int)
+    index_b = np.array([index[pair["identity_b"]] for pair, _ in kept], dtype=int)
+    proposed = None if threshold is None else (scores >= threshold).astype(float)
+
+    def estimate(weights: np.ndarray) -> dict[str, dict[str, float]] | None:
+        totals = {name: float(weights[mask].sum()) for name, mask in members.items()}
+        if min(totals.values()) <= 0:
+            return None
+        levels = {"score": {name: float(weights[mask] @ scores[mask]) / totals[name] for name, mask in members.items()}}
+        if proposed is not None:
+            levels["decision"] = {name: float(weights[mask] @ proposed[mask]) / totals[name]
+                                  for name, mask in members.items()}
+        result = {"rank": {}}
+        for name, (high, low) in RANK_CONTRASTS.items():
+            use = members[high] | members[low]
+            result["rank"][name] = weighted_auc(scores[use], members[high][use], weights[use])
+        for level, means in levels.items():
+            result[f"{level}_cells"] = means
+            result[level] = {name: sum(sign * means[c] for c, sign in terms) for name, terms in DIFFERENCES.items()}
+        return result
+
+    point = estimate(np.ones(len(kept)))
+    rng = np.random.default_rng(seed)
+    draws, undefined = [], 0
+    for _ in range(replicates):
+        multiplicity = np.bincount(rng.integers(0, len(identities), size=len(identities)), minlength=len(identities))
+        value = estimate(pigeonhole_weights(multiplicity, index_a, index_b))
+        if value is None:
+            undefined += 1
+        else:
+            draws.append(value)
+
+    def summarise(group: str) -> dict[str, dict[str, Any]]:
+        return {name: {"point": point[group][name],
+                       "interval_95": [float(v) for v in np.percentile([d[group][name] for d in draws],
+                                                                        INTERVAL_PERCENTILES)] if draws else None}
+                for name in point[group]}
+
+    report = {"pairs": {name: int(mask.sum()) for name, mask in members.items()}, "identities": len(identities),
+              "replicates": replicates, "seed": seed, "undefined_replicates": undefined, "threshold": threshold}
+    for group in point:
+        report[group] = summarise(group)
+    report["outcome"] = decomposition_outcome(report)
+    return report
+
+
+def paired_rank_contrasts(pairs: Sequence[Mapping[str, Any]], categories: Sequence[str],
+                          scores: Mapping[str, Sequence[float]], reference: str, *,
+                          seed: int = DEFAULT_SEED, replicates: int = DEFAULT_REPLICATES) -> dict[str, Any]:
+    """The rank contrasts of the decomposition for several scores of the same pairs, with shared bootstrap draws.
+
+    Returns each method's contrasts and each method's difference from the reference method.
+    """
+    if reference not in scores or len(categories) != len(pairs):
+        raise ValueError("the reference must be scored and every pair needs a category")
+    relation = {SAME_FLANK: "S", OPPOSITE_FLANK: "O"}
+    keep = np.array([category in relation for category in categories])
+    cell = np.array([("S" if pair["pair_class"] == SAME_IDENTITY else "D") + relation[category]
+                     for pair, category in zip(pairs, categories) if category in relation])
+    values = {name: np.asarray(column, dtype=float)[keep] for name, column in scores.items()}
+    if any(len(column) != len(pairs) for column in scores.values()):
+        raise ValueError("every score column must have one value per pair")
+    if not all(np.isfinite(column).all() for column in values.values()):
+        raise ValueError("scores must be finite for every compared pair")
+    members = {name: cell == name for name in CELLS}
+    if not all(mask.any() for mask in members.values()):
+        raise ValueError("every cell of the decomposition needs at least one pair")
+    kept = [pair for pair, flag in zip(pairs, keep) if flag]
+    identities = sorted({pair[key] for pair in kept for key in ("identity_a", "identity_b")})
+    index = {identity: position for position, identity in enumerate(identities)}
+    index_a = np.array([index[pair["identity_a"]] for pair in kept], dtype=int)
+    index_b = np.array([index[pair["identity_b"]] for pair in kept], dtype=int)
+
+    def estimate(weights):
+        out = {}
+        for method, column in values.items():
+            out[method] = {}
+            for name, (high, low) in RANK_CONTRASTS.items():
+                use = members[high] | members[low]
+                out[method][name] = weighted_auc(column[use], members[high][use], weights[use])
+        return out
+
+    point = estimate(np.ones(len(kept)))
+    rng = np.random.default_rng(seed)
+    draws = []
+    for _ in range(replicates):
+        multiplicity = np.bincount(rng.integers(0, len(identities), size=len(identities)), minlength=len(identities))
+        value = estimate(pigeonhole_weights(multiplicity, index_a, index_b))
+        if all(v is not None for m in value.values() for v in m.values()):
+            draws.append(value)
+
+    def interval(get):
+        return [float(v) for v in np.percentile([get(d) for d in draws], INTERVAL_PERCENTILES)] if draws else None
+
+    methods = {method: {name: {"point": point[method][name],
+                               "interval_95": interval(lambda d, m=method, n=name: d[m][n])}
+                        for name in RANK_CONTRASTS} for method in values}
+    differences = {method: {name: {"point": point[method][name] - point[reference][name],
+                                   "interval_95": interval(lambda d, m=method, n=name: d[m][n] - d[reference][n])}
+                            for name in RANK_CONTRASTS} for method in values if method != reference}
+    return {"pairs": {name: int(mask.sum()) for name, mask in members.items()}, "identities": len(identities),
+            "replicates": replicates, "defined_replicates": len(draws), "seed": seed, "reference": reference,
+            "methods": methods, "difference_from_reference": differences}
+
+
+def decomposition_outcome(report: Mapping[str, Any]) -> str:
+    """The frozen rule on the stranger flank effect, at rank and decision level."""
+    rank = report["rank"]["flank_among_strangers"]["interval_95"]
+    decision = (report.get("decision") or {}).get("flank_among_strangers", {}).get("interval_95")
+    if rank is None or decision is None:
+        return "INCONCLUSIVE"
+    if rank[0] > 0.5 and decision[0] > 0:
+        return "FLANK_BONUS_PRESENT"
+    if rank[0] <= 0.5 and decision[0] <= 0:
+        return "NOT_PRESENT"
+    return "INCONCLUSIVE"
+
+
 def _auc_interval(pairs: Sequence[Mapping[str, Any]], categories: Sequence[str], same_identity_category: str, *,
                   seed: int, replicates: int) -> dict[str, Any]:
     """AUC of same-identity pairs in one category against different-identity SAME_FLANK pairs, with its interval."""

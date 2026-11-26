@@ -1,7 +1,9 @@
-"""Draw the flank-shortcut figure: matcher score distributions by identity and flank (FIT and TUNE).
+"""Draw the flank-shortcut figures (FIT and TUNE; requires the "figures" extra, matplotlib).
 
-Reads the same inputs as scripts/flank_shortcut.py and the recognition statistics from its report, and writes
-outputs/m2/flank_shortcut/figure.pdf and figure.png. Requires the "figures" extra (matplotlib).
+Default: matcher score distributions by identity and flank, from the same inputs as scripts/flank_shortcut.py
+and its report, written to outputs/m2/flank_shortcut/figure.pdf and figure.png. With --decomposition: the
+identity-by-flank decomposition, drawn only from outputs/m2/flank_shortcut/decomposition.json and written to
+decomposition_figure.pdf and decomposition_figure.png.
 """
 
 from __future__ import annotations
@@ -32,6 +34,67 @@ GROUPS = (  # (identity class, category, label, colour, line style)
 EDGES = np.linspace(-0.1, 0.9, 41)
 
 
+CELL_LABELS = (("SS", "Same lynx,\nsame flank"), ("SO", "Same lynx,\nopposite flank"),
+               ("DS", "Different lynx,\nsame flank"), ("DO", "Different lynx,\nopposite flank"))
+CELL_COLOURS = {"SS": "#1b7837", "SO": "#d95f02", "DS": "#7570b3", "DO": "#999999"}
+POINTS = (  # (analysis, label, marker, colour)
+    ("primary_FIT", "Lynx, MiewID, FIT", "o", "#7570b3"), ("primary_TUNE", "Lynx, MiewID, TUNE", "s", "#7570b3"),
+    ("leopard", "Leopard, MiewID", "D", "#d95f02"),
+    ("dinov2_FIT", "Lynx, DINOv2-S, FIT", "o", "#999999"), ("dinov2_TUNE", "Lynx, DINOv2-S, TUNE", "s", "#999999"),
+)
+
+
+def decomposition_figure(report_path: Path, output_dir: Path) -> list[Path]:
+    """Panel A: share proposed SAME per cell; panel B: stranger flank effect against cross-flank identity."""
+    analyses = json.loads(report_path.read_bytes())["analyses"]
+    figure, (left, right) = plt.subplots(1, 2, figsize=(7.2, 3.1), constrained_layout=True,
+                                         gridspec_kw={"width_ratios": (1.25, 1)})
+    width = 0.38
+    for offset, role in ((-width / 2, "FIT"), (width / 2, "TUNE")):
+        cells = analyses[f"primary_{role}"]["decision_cells"]
+        for position, (cell, _) in enumerate(CELL_LABELS):
+            entry = cells[cell]
+            low, high = entry["interval_95"]
+            left.bar(position + offset, entry["point"], width * 0.92, color=CELL_COLOURS[cell],
+                     alpha=1.0 if role == "FIT" else 0.55, edgecolor="none")
+            left.errorbar(position + offset, entry["point"], yerr=[[entry["point"] - low], [high - entry["point"]]],
+                          color="black", linewidth=0.8, capsize=2)
+    left.set_xticks(range(4), [label for _, label in CELL_LABELS], fontsize=7.5)
+    left.set_ylabel("Share proposed SAME at the frozen threshold")
+    left.set_ylim(0, 1)
+    left.set_title("A  Lynx pairs (darker FIT, lighter TUNE)", loc="left", fontsize=9)
+    stranger = [analyses[f"primary_{role}"]["decision"]["flank_among_strangers"]["point"] for role in ("FIT", "TUNE")]
+    left.plot([2, 2, 3, 3], [0.66, 0.69, 0.69, 0.36], color="black", linewidth=0.7)
+    left.text(2.5, 0.71, f"stranger flank bonus\n+{min(stranger):.2f} to +{max(stranger):.2f}", ha="center",
+              va="bottom", fontsize=7.5)
+
+    limit = 0
+    for name, label, marker, colour in POINTS:
+        score = analyses[name]["score"]
+        x, y = score["flank_among_strangers"], score["cross_flank_identity"]
+        right.errorbar(x["point"], y["point"],
+                       xerr=[[x["point"] - x["interval_95"][0]], [x["interval_95"][1] - x["point"]]],
+                       yerr=[[y["point"] - y["interval_95"][0]], [y["interval_95"][1] - y["point"]]],
+                       fmt=marker, color=colour, markersize=5, linewidth=0.8, capsize=2, label=label)
+        limit = max(limit, x["interval_95"][1], y["interval_95"][1])
+    limit *= 1.1
+    right.plot([0, limit], [0, limit], color="black", linewidth=0.8, linestyle=":")
+    right.text(limit * 0.62, limit * 0.55, "bonus cancels identity", rotation=45, ha="center", va="bottom",
+               fontsize=7, rotation_mode="anchor")
+    right.set_xlim(0, limit)
+    right.set_ylim(0, limit)
+    right.set_xlabel("Stranger flank bonus (mean cosine, DS − DO)")
+    right.set_ylabel("Cross-flank identity (mean cosine, SO − DO)")
+    right.set_title("B  Bonus against cross-flank identity", loc="left", fontsize=9)
+    right.legend(fontsize=6.5, frameon=False, loc="lower right")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    outputs = [output_dir / "decomposition_figure.pdf", output_dir / "decomposition_figure.png"]
+    for path in outputs:
+        figure.savefig(path, dpi=300, metadata={"CreationDate": None} if path.suffix == ".pdf" else None)
+    return outputs
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scores", type=Path, default=ROOT / "outputs/m2/pair_scoring/scores.json")
@@ -39,14 +102,20 @@ def main(argv=None) -> int:
     parser.add_argument("--out-of-fold", type=Path, default=ROOT / "outputs/m2/side_estimator/fit_out_of_fold.json")
     parser.add_argument("--report", type=Path, default=ROOT / "outputs/m2/flank_shortcut/report.json")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/m2/flank_shortcut")
+    parser.add_argument("--decomposition", action="store_true",
+                        help="draw the identity-by-flank decomposition figure from decomposition.json")
     args = parser.parse_args(argv)
+    plt.rcParams.update({"font.family": "sans-serif", "font.size": 9, "axes.spines.top": False,
+                         "axes.spines.right": False, "pdf.fonttype": 42})
+    if args.decomposition:
+        outputs = decomposition_figure(args.output_dir / "decomposition.json", args.output_dir)
+        print(json.dumps({"figures": [str(path) for path in outputs]}))
+        return 0
 
     scores = json.loads(args.scores.read_bytes())["pairs"]
     report = json.loads(args.report.read_bytes())["roles"]
     sources = {"FIT": json.loads(args.out_of_fold.read_bytes()), "TUNE": json.loads(args.predictions.read_bytes())}
 
-    plt.rcParams.update({"font.family": "sans-serif", "font.size": 9, "axes.spines.top": False,
-                         "axes.spines.right": False, "pdf.fonttype": 42})
     figure, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True, constrained_layout=True)
     for axis, (role, source) in zip(axes, sources.items()):
         pairs = [pair for pair in scores if pair["role"] == role]

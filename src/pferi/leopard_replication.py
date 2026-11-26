@@ -89,6 +89,33 @@ def build_pairs(records: Sequence[Mapping[str, Any]], *, seed: int = SEED, cap: 
     return pairs
 
 
+def different_opposite_pairs(records: Sequence[Mapping[str, Any]], count: int, *,
+                             seed: int = SEED + 1) -> list[dict[str, Any]]:
+    """count different-identity OPPOSITE_FLANK pairs, drawn like the SAME_FLANK draw but one individual per side."""
+    rng = np.random.default_rng(seed)
+    by_identity: dict[str, dict[str, list[Mapping[str, Any]]]] = defaultdict(lambda: {"LEFT": [], "RIGHT": []})
+    for record in records:
+        by_identity[record["identity"]][record["side"]].append(record)
+    owners = {side: sorted(identity for identity, sides in by_identity.items() if sides[side]) for side in ("LEFT", "RIGHT")}
+    if not owners["LEFT"] or not owners["RIGHT"] or set(owners["LEFT"]) | set(owners["RIGHT"]) == {owners["LEFT"][0]}:
+        raise ValueError("different-identity OPPOSITE_FLANK pairs need two individuals on opposite sides")
+    pairs, seen = [], set()
+    while len(pairs) < count:
+        side = ("LEFT", "RIGHT")[int(rng.integers(2))]
+        other = "RIGHT" if side == "LEFT" else "LEFT"
+        first = owners[side][int(rng.integers(len(owners[side])))]
+        second = owners[other][int(rng.integers(len(owners[other])))]
+        if first == second:
+            continue
+        chosen = [group[int(rng.integers(len(group)))] for group in (by_identity[first][side], by_identity[second][other])]
+        key = frozenset(record["annotation_id"] for record in chosen)
+        if key not in seen:
+            seen.add(key)
+            pairs.append({"image_a": chosen[0]["annotation_id"], "image_b": chosen[1]["annotation_id"],
+                          "identity_a": first, "identity_b": second, "pair_class": DIFFERENT_IDENTITY})
+    return pairs
+
+
 def crop_box(image, bbox: Sequence[float]):
     """Native pixels inside the axis-aligned COCO box [x, y, width, height], clipped to the image."""
     x, y, width, height = bbox

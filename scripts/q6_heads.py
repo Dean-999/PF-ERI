@@ -151,17 +151,63 @@ def _config(rotations: int, formal: bool) -> dict:
     }
 
 
+def _decomposition(args, parser) -> int:
+    """Refit the residual adapter and Q4 head per Q6 rotation; rank contrasts on evaluation-fold pairs (PRD)."""
+    from pferi import flank_shortcut, q7_local as q7
+
+    output = args.output_dir / "decomposition.json"
+    if os.path.lexists(output):
+        parser.error(f"refusing to overwrite {output}")
+    started = time.perf_counter()
+    data, groups, inputs = q5_cli.load_inputs(args)
+    _, _, records, pairs, table = data
+    folds = q6.make_folds(groups)
+    rows, scores = [], {"raw": [], "q4": [], "residual": []}
+    for j, evaluation in enumerate(folds):
+        fitting = [fold for k, fold in enumerate(folds) if k not in (j, (j + 1) % 5)]
+        train = sorted(i for fold in fitting for i in fold)
+        index = np.flatnonzero(q6._within(table, evaluation))
+        rotation_started = time.perf_counter()
+        residual, incumbent = q7._baselines(data, train, [pairs[i] for i in index], table.score[index],
+                                            q6.SEED + 4 * j + 3)
+        rows.extend(pairs[i] for i in index)
+        scores["raw"].extend(table.score[index])
+        scores["q4"].extend(incumbent)
+        scores["residual"].extend(residual)
+        print(f"Q6 decomposition rotation {j + 1}/5: {len(index)} pairs, "
+              f"{time.perf_counter() - rotation_started:.1f}s", file=sys.stderr, flush=True)
+    categories = flank_shortcut.most_probable_categories(rows, records)
+    result = flank_shortcut.paired_rank_contrasts(rows, categories, scores, "raw")
+    config = {"seed_rule": "Q6 SEED + 4 j + 3", "bootstrap_seed": flank_shortcut.DEFAULT_SEED,
+              "replicates": flank_shortcut.DEFAULT_REPLICATES, "descriptive": True}
+    provenance = q3_cli._provenance(inputs, config, "pferi.q6_decomposition.1", time.perf_counter() - started, started)
+    report = {**result, "schema_version": "pferi.q6_decomposition.1", "config": config, "provenance": provenance}
+    q3_cli._write_new(output, q2_gate._clean(report))
+    for method, contrasts in result["methods"].items():
+        print(method, {name: round(entry["point"], 3) for name, entry in contrasts.items()})
+    for method, contrasts in result["difference_from_reference"].items():
+        print(f"{method} - raw", {name: [round(entry["point"], 3), [round(v, 3) for v in entry["interval_95"]]]
+                                   for name, entry in contrasts.items()})
+    print(f"Wrote {output}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="run the five frozen identity-group rotations")
     run.add_argument("--debug-rotations", type=int)
-    for option in ("plan", "scores", "features", "predictions", "out_of_fold", "catalog"):
-        run.add_argument("--" + option.replace("_", "-"), type=Path,
-                         default=getattr(q3_cli, "DEFAULT_" + option.upper()))
+    decompose = commands.add_parser(
+        "decomposition", help="descriptive: does the residual adapter remove the flank bonus? (owner-local training)")
+    for command in (run, decompose):
+        for option in ("plan", "scores", "features", "predictions", "out_of_fold", "catalog"):
+            command.add_argument("--" + option.replace("_", "-"), type=Path,
+                                 default=getattr(q3_cli, "DEFAULT_" + option.upper()))
+        command.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     run.add_argument("--counterfactual-scores", type=Path, default=DEFAULT_COUNTERFACTUAL_SCORES)
-    run.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     args = parser.parse_args(argv)
+    if args.command == "decomposition":
+        return _decomposition(args, parser)
 
     debug = args.debug_rotations is not None
     count = args.debug_rotations if debug else ROTATIONS

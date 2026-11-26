@@ -192,6 +192,78 @@ No analysis changes the development result above.
 - *Bias directions.* Training overlap is not expected, because the species is unlisted. The date constraint removes shared encounters. Fish photographed under one standardized setup may share imaging conditions across individuals, which pushes the statistic towards 0.5.
 - *Compute.* The metadata (3 MB) and head crops (5.9 GB) are downloaded owner-locally, and MiewID extraction is owner-local.
 
+## Identity-by-flank decomposition (authorized 2026-11-25, frozen before computation)
+
+**Why.** Left and right lynx flanks carry different spots, so an ideal flank-pattern matcher would also score an animal's opposite flank like a stranger's, and the shortcut statistic would be near 0.5. A value near 0.5 therefore does not show a failure on its own (independent review, 2026-11-25). The failure claim needs a contrast that an ideal matcher would not produce: two strangers should not look more alike because they show the same flank.
+
+**Design.** A 2 × 2 crossing of identity (same, different) with flank relation (SAME_FLANK, OPPOSITE_FLANK), on each role's main pairs with the most probable S1 category. LIMITED pairs are excluded. Write SS, SO, DS, DO for the four cells: identity first, then flank relation.
+- *Rank level.* Each contrast is a weighted AUC (ties 0.5):
+  - flank effect among strangers, A_flank = P(DS > DO), primary;
+  - cross-flank identity signal, A_id,opp = P(SO > DO);
+  - the recognition control, P(SS > DS);
+  - the shortcut statistic, P(SO > DS).
+- *Decision level.* At the frozen threshold 0.2246 (a pair is proposed SAME when its score is at least the threshold), each cell's share of pairs proposed SAME. Contrasts:
+  - stranger flank effect, DS − DO;
+  - genuine flank effect, SS − SO;
+  - cross-flank identity, SO − DO;
+  - within-flank identity, SS − DS;
+  - interaction, (SS − SO) − (DS − DO).
+- *Score level.* The same contrasts on mean cosine. They satisfy the identity SO − DS = (SO − DO) − (DS − DO): the shortcut gap is the cross-flank identity signal minus the stranger flank effect.
+- *Uncertainty.* Every quantity is recomputed in each replicate of the existing two-way pigeonhole identity bootstrap (2,000 replicates, seed 20261112), with the same draws for all quantities on a role.
+
+**Decision rule (frozen).** On a role, FLANK_BONUS_PRESENT when the 95% interval of A_flank lies above 0.5 and the interval of DS − DO lies above zero; NOT_PRESENT when the A_flank interval contains 0.5 or lies below it and the DS − DO interval contains zero or lies below it; INCONCLUSIVE otherwise. The claim is development-level and is made on FIT and TUNE. Q1 already reported the decision-level cells on HOLDOUT (DS 0.459, DO 0.228, ratio 0.50 [0.40, 0.59]); they are cited as an existing held-out reading, and HOLDOUT is not read again.
+
+**Descriptive analyses (no decision).**
+- *Human categories.* The 3,840 nominated FIT and TUNE pairs with human side and flank labels, as in R2.
+- *Different traps.* FIT and TUNE main pairs whose two images come from different traps, as in R3.
+- *Second backbone.* DINOv2-S CLS cosine on FIT and TUNE, rank and score level only, because the threshold is MiewID's.
+- *Leopard.* Leopard ID 2022 from the cached features, rank and score level only, human sides. SO and DS are the replication pairs and SS the control pairs. DO pairs are new: as many as DS, drawn like DS but with one individual on each side, with seed 20261113 and redraws as for DS.
+
+**What can change.** Development-level FLANK_BONUS_PRESENT makes the decomposition the main analysis of the manuscript, with the shortcut statistic read through it. NOT_PRESENT would mean that same-flank false merges come from general stranger similarity rather than from the flank relation, and the manuscript would be revised accordingly. No earlier disposition changes.
+
+**Compute.** Cached scores and features only; no model is run. Implemented in `src/pferi/flank_shortcut.py` and `scripts/flank_shortcut.py --decomposition`.
+
+**Does the correction remove the bonus? (declared 2026-11-25, after the decomposition result, descriptive).** The Q6 rank-8 residual adapter and the Q4 head are refitted in Q6's five rotations exactly as in Q6 and Q7 (fitting folds only, seed 20261126 + 4j + 3) and scored on all evaluation-fold main pairs whose two images belong to that fold. Pooled over rotations, every development identity is evaluated once, and the held-out identities are not read. On these pairs the four rank contrasts (P(DS > DO), P(SO > DO), P(SS > DS) and Φ) are computed for raw MiewID, the Q4 head and the adapter. Differences against raw use one shared identity bootstrap (2,000 replicates, seed 20261112). The question is whether the adapter lowers P(DS > DO) towards 0.5 while keeping P(SO > DO) and P(SS > DS). The analysis is descriptive: it changes neither the Q6 disposition nor the decomposition result, and it selects nothing. Training is owner-local (`scripts/q6_heads.py decomposition`).
+
+## Q8: removing the flank bonus (designed 2026-11-25, revised after an independent design review the same day; authorized by the owner 2026-11-25)
+
+**Question.** The decomposition located the failure in a flank bonus among strangers, and re-scoring against same-flank strangers sharpened within-flank recognition without removing it (results record). Q8 asks whether the bonus can be removed without losing identity signal, and whether removing it lowers false merges at a single global threshold. A single global threshold is the setting in which the bonus raises same-flank false merges. Within one flank category the bonus acts as an offset, so a pure offset cannot change same-flank false merges at equal same-flank recall. Q8 therefore does not use the Q6 endpoint.
+
+**Evidence and transfer.** Face verification has the same structure: impostor scores are higher within a shared demographic group, which raises false matches at a global threshold. There are two established kinds of remedy:
+- post-hoc score normalisation: Fair Score Normalization (Terhörst, Kolf, Damer, Kirchbuchner and Kuijper, *Pattern Recognition Letters* 140, 2020, https://doi.org/10.1016/j.patrec.2020.11.007) and FairCal ([Salvador et al., ICLR 2022](https://arxiv.org/abs/2106.03761));
+- training-time penalties on false positives at a shared threshold: Consistent Instance False Positive (Xu et al., CVPR 2021, pp. 578–586).
+
+FairCal shows that equal false-positive rates, equal false-negative rates and calibration cannot all hold at once. The transfer treats flank relation as the group and needs S1 categories at decision time, which are available. The face literature justifies the choice of methods but says nothing about their effect on lynx.
+
+**Candidates (prespecified, no tuning).** All are fitted on Q6's fitting folds only and evaluated in Q6's five rotations (seed 20261126 + 4j + 3).
+- *C1, flank-aware thresholds (strong baseline, training-free).* For each S1 category k, b_k is the mean score of different-identity pairs in category k minus that in OPPOSITE_FLANK, on fitting-fold pairs; the score becomes s − b_k. This is exactly a category-specific threshold, s ≥ t + b_k. It leaves within-category rankings unchanged, so for C1 the identity guards hold by construction and only the cross-category endpoints are informative. C1 is reported as the baseline that a learned correction must beat.
+- *C2, rank-parity residual adapter (the method under test).* The Q6 rank-8 residual adapter with the same sampler, training settings and triplet loss, plus a rank-parity penalty λ·|mean over in-batch pairs (d, o) of σ((cos_d − cos_o)/τ) − 0.5|. Here d runs over different-identity SAME_FLANK pairs and o over different-identity OPPOSITE_FLANK pairs, with λ = 1 and τ = 0.05 fixed. The term targets P(DS > DO) = 0.5 directly and penalises a reversal as much as the bonus. It is skipped in batches without both kinds of pair. Reported diagnostics:
+  - the share of batches that used the term;
+  - the ratio of parity-term to triplet-term gradient norms;
+  - the standard deviation of evaluation scores for each method, to flag compression of scores.
+- *Controls.* Raw MiewID and the Q6 residual adapter (triplet only).
+
+**Population (fixed before any score is read).** In each rotation, all main pairs whose two images belong to the evaluation fold, plus a score-blind expansion. For every unordered pair of distinct evaluation-fold identities and each stranger cell (DS, DO), one pair is drawn uniformly (seed 20261114) from that dyad's image pairs whose most probable S1 category is that cell's relation. The images are the planned development images with cached features. Dyads without such an image pair contribute nothing to that cell. Raw scores of added pairs are the cosine of cached MiewID features, computed only after the draw is fixed. Pooled over rotations, every development identity is evaluated once. The original within-fold main pairs alone are reported as a sensitivity analysis. Every pair has weight 1 before bootstrap reweighting.
+
+**Endpoints.** Paired identity bootstrap, 2,000 replicates, seed 20261112, the same draws for every method.
+- *Bonus endpoint.* P(DS > DO), with the identity guards P(SS > DS) and P(SO > DO).
+- *Decision endpoint.* In each rotation the global threshold is set on the calibration fold's main pairs to give each method the raw matcher's overall recall at 0.2246, and transferred to the evaluation fold. Read there, on evaluation-fold main pairs:
+  - overall false-merge rate and overall recall;
+  - false-merge rates and recalls by flank category.
+
+**Decision rule (frozen).**
+- BONUS_REMOVED, an equivalence test: the whole 95% interval of P(DS > DO) lies within [0.45, 0.55], and the lower bounds of the differences from raw in P(SS > DS) and P(SO > DO) are both at least −0.02. The band of ±0.05 is a quarter of the raw bonus (0.70 − 0.50). The margin of 0.02 is the largest loss of identity ranking treated as negligible.
+- REDUCED_NOT_EQUIVALENT: the interval of the difference from raw in P(DS > DO) lies below zero and the guards hold, but equivalence is not shown.
+- DECISION_GAIN: BONUS_REMOVED or REDUCED_NOT_EQUIVALENT, and the interval of the overall false-merge difference from raw lies below zero, while the lower bound of the overall recall difference from raw is at least −0.02.
+- Otherwise NOT_REMOVED, with any clear adverse result recorded.
+- C2 is reported as a method contribution only if it reaches DECISION_GAIN and its overall false-merge rate is below C1's, as a point estimate with the paired interval reported. If only C1 reaches DECISION_GAIN, flank-aware thresholds are the recommended correction and C2 is a negative result. No further loss, λ, τ or architecture search is run in this phase.
+
+**Precision.** Identities, not pairs, limit precision. The expansion adds stranger dyads but keeps 137 development identities, so equivalence may not be reachable; REDUCED_NOT_EQUIVALENT reports a clear reduction without that claim.
+
+**Compute and roles.** Cached features. C2 training takes seconds on CPU and is owner-local. HOLDOUT is not read. Q8 changes no earlier disposition.
+
+*Closed 2026-11-25:* C2 BONUS_REMOVED, C1 REDUCED_NOT_EQUIVALENT, no DECISION_GAIN (results record, Q8).
+
 ## Proposed next stage: false-merge control on new identities (not yet authorized)
 
 **Decision it changes.** Q2 closed LIMIT_VIOLATED: rules chosen on TUNE as the most permissive ones that meet both limits exceeded the false-merge limit on HOLDOUT (0.089 for (d)). This stage decides which rule-selection procedure the system uses. The candidates are the current point selection or a risk-controlled procedure, and the stage reports how much coverage false-merge control on new animals costs. It also re-reads Q2 under that procedure, descriptively, because HOLDOUT is already exposed. The long-term goal requires false merges to be controlled on individuals the system has not seen, so this is the most decision-relevant open question.

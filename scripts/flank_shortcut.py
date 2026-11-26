@@ -102,6 +102,93 @@ def robustness(args, parser) -> int:
     return 0
 
 
+def decomposition(args, parser) -> int:
+    """Identity-by-flank decomposition of the PRD section of that name, on cached scores and features only."""
+    import glob
+
+    import numpy as np
+
+    from pferi import leopard_replication
+    from pferi.melops_replication import control_pairs
+    from pferi.q2_gate import THRESHOLD
+
+    output = DEFAULT_OUTPUT.parent / "decomposition.json"
+    if os.path.lexists(output):
+        parser.error(f"refusing to overwrite existing report: {output}")
+    leopard_dir = ROOT / "outputs/m2/leopard_replication"
+    paths = {"scores": args.scores, "predictions": args.predictions, "out_of_fold": args.out_of_fold,
+             "plan": ROOT / "outputs/m2/pair_scoring/plan.json",
+             "targets": ROOT / "outputs/m2/risk_preparation/targets/targets.json",
+             "labels": ROOT / "local_data/annotations/image_attributes/private/collected/labels.json",
+             "leopard_plan": leopard_dir / "plan.json", "leopard_features": leopard_dir / "features.npz"}
+    raw = {name: path.read_bytes() for name, path in paths.items()}
+    docs = {name: json.loads(content) for name, content in raw.items() if name != "leopard_features"}
+    s1 = {record["image_id"]: record for record in docs["predictions"]["predictions"]}
+    s1_by_role = {"FIT": {record["image_id"]: record for record in docs["out_of_fold"]["predictions"]}, "TUNE": s1}
+    pairs_by_role = {role: [p for p in docs["scores"]["pairs"] if p["role"] == role] for role in ROLES}
+    trap = {image: row["trap_id"] for image, row in docs["plan"]["images"].items()}
+
+    def run(pairs, predictions, threshold=THRESHOLD):
+        categories = flank_shortcut.most_probable_categories(pairs, predictions)
+        return flank_shortcut.decomposition(pairs, categories, threshold=threshold)
+
+    analyses = {f"primary_{role}": run(pairs_by_role[role], s1_by_role[role]) for role in ROLES}
+
+    human = flank_shortcut.human_side_records(docs["labels"]["labels"])
+    nominated = [{"image_a": p["image_a"], "image_b": p["image_b"], "score": p["score"],
+                  "identity_a": p["image_a"].split("_", 1)[1], "identity_b": p["image_b"].split("_", 1)[1],
+                  "pair_class": "SAME_IDENTITY" if p["identity_reference"] == 1 else "DIFFERENT_IDENTITY"}
+                 for p in docs["targets"]["pairs"]]
+    analyses["human_categories"] = run(nominated, human)
+    for role in ROLES:
+        different_trap = [p for p in pairs_by_role[role] if trap[p["image_a"]] != trap[p["image_b"]]]
+        analyses[f"different_traps_{role}"] = run(different_trap, s1_by_role[role])
+
+    dino = {}
+    for shard in sorted(glob.glob(str(ROOT / "outputs/m2/pair_scoring/features/features_*.npz"))):
+        with np.load(shard, allow_pickle=False) as stored:
+            for image, vector in zip(stored["image_ids"].tolist(), stored["dino_cls"].astype(np.float64)):
+                dino[image] = vector / np.linalg.norm(vector)
+    for role in ROLES:
+        rescored = [dict(p, score=float(dino[p["image_a"]] @ dino[p["image_b"]])) for p in pairs_by_role[role]]
+        analyses[f"dinov2_{role}"] = run(rescored, s1_by_role[role], threshold=None)
+
+    plan = docs["leopard_plan"]
+    with np.load(paths["leopard_features"], allow_pickle=False) as stored:
+        features = dict(zip(stored["annotation_ids"].tolist(), stored["miewid"].astype(np.float64)))
+    normalized = {key: value / np.linalg.norm(value) for key, value in features.items()}
+    different_same = sum(p["pair_class"] == "DIFFERENT_IDENTITY" for p in plan["pairs"])
+    leopard_pairs = (plan["pairs"] + control_pairs(plan["annotations"], separate="image_id")
+                     + leopard_replication.different_opposite_pairs(plan["annotations"], different_same))
+    side = {record["annotation_id"]: record["side"] for record in plan["annotations"]}
+    scored = [dict(p, score=float(normalized[p["image_a"]] @ normalized[p["image_b"]])) for p in leopard_pairs]
+    categories = [flank_shortcut.SAME_FLANK if side[p["image_a"]] == side[p["image_b"]] else flank_shortcut.OPPOSITE_FLANK
+                  for p in scored]
+    analyses["leopard"] = flank_shortcut.decomposition(scored, categories, threshold=None)
+
+    inputs = {name: {"path": str(path.resolve()), "sha256": hashlib.sha256(raw[name]).hexdigest()}
+              for name, path in paths.items()}
+    report = {"schema_version": "pferi.flank_decomposition.1", "method_version": METHOD_VERSION,
+              "analyses": analyses,
+              "provenance": {"git_commit": _git("rev-parse", "HEAD").strip(),
+                             "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=normal")),
+                             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                             "input_manifest_sha256": _digest(inputs), "inputs": inputs}}
+    _atomic_write_json(report, output)
+
+    def short(entry):
+        return f"{entry['point']:.3f} [{entry['interval_95'][0]:.3f}, {entry['interval_95'][1]:.3f}]"
+
+    for name, result in analyses.items():
+        line = {"outcome": result["outcome"], "pairs": result["pairs"],
+                "A_flank": short(result["rank"]["flank_among_strangers"]),
+                "A_id_opp": short(result["rank"]["cross_flank_identity"])}
+        if "decision" in result:
+            line["DS-DO"] = short(result["decision"]["flank_among_strangers"])
+        print(name, json.dumps(line))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scores", type=Path, default=DEFAULT_SCORES)
@@ -110,7 +197,11 @@ def main(argv=None) -> int:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--robustness", action="store_true",
                         help="write the frozen robustness analyses R1-R4 to outputs/m2/flank_shortcut/robustness.json")
+    parser.add_argument("--decomposition", action="store_true",
+                        help="write the identity-by-flank decomposition to outputs/m2/flank_shortcut/decomposition.json")
     args = parser.parse_args(argv)
+    if args.decomposition:
+        return decomposition(args, parser)
     if args.robustness:
         return robustness(args, parser)
     if os.path.lexists(args.output):
