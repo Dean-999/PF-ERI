@@ -465,3 +465,30 @@ def test_retrieval_rejects_zero_embeddings():
     with pytest.raises(ValueError):
         retrieval_outcomes(np.array([[1.0, 0.0], [0.0, 0.0], [1.0, 0.1]]), ["x", "x", "y"], ["e1", "e2", "e3"],
                            np.zeros((3, 3), dtype=np.int8))
+
+
+def test_side_probe_reads_a_planted_side_and_not_noise():
+    from pferi.flank_shortcut import balanced_accuracy_interval, choose_probe_penalty, fit_side_probe, probe_outcome
+
+    vectors, sides, owners, _, _ = planted_side_population(identities=20, dimension=30, bonus=0.6)
+    names = sorted(vectors)
+    matrix = np.stack([vectors[n] for n in names])
+    side_list, identity_list = [sides[n] for n in names], [owners[n] for n in names]
+    chosen = choose_probe_penalty(matrix, side_list, identity_list, seed=1)
+    w, b = fit_side_probe(matrix, side_list, identity_list, chosen["penalty"])
+    test_vectors, test_sides, test_owners, _, _ = planted_side_population(seed=7, identities=10, dimension=30, bonus=0.6)
+    test_names = sorted(test_vectors)
+    predicted = np.where(np.stack([test_vectors[n] for n in test_names]) @ w + b > 0, "LEFT", "RIGHT")
+    correct = predicted == np.array([test_sides[n] for n in test_names])
+    accuracy = balanced_accuracy_interval(correct, [test_sides[n] for n in test_names],
+                                          [test_owners[n] for n in test_names], seed=2, replicates=50)
+    assert accuracy["point"] > 0.9
+    noise = planted_side_population(seed=3, identities=20, dimension=30, bonus=0.0)
+    noise_names = sorted(noise[0])
+    noise_matrix = np.stack([noise[0][n] for n in noise_names])
+    w0, b0 = fit_side_probe(noise_matrix, [noise[1][n] for n in noise_names], [noise[2][n] for n in noise_names],
+                            100.0)
+    assert np.linalg.norm(w0) < 0.05
+    assert probe_outcome([[0.85, 0.95], [0.82, 0.9]], [[0.45, 0.55], [0.4, 0.58]]) == "CONTRAST_HOLDS"
+    assert probe_outcome([[0.85, 0.95], [0.82, 0.9]], [[0.65, 0.75], [0.62, 0.7]]) == "SIDE_READABLE_IN_BOTH"
+    assert probe_outcome([[0.85, 0.95], [0.82, 0.9]], [[0.55, 0.65], [0.4, 0.58]]) == "INCONCLUSIVE"

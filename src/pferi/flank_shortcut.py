@@ -619,3 +619,88 @@ def retrieval_outcome(top1_differences: Sequence[Sequence[float] | None]) -> str
     if all(interval is not None and interval[0] > 0 for interval in top1_differences):
         return "RETRIEVAL_GAIN"
     return "NO_RETRIEVAL_CHANGE"
+
+
+PROBE_PENALTIES = tuple(10.0 ** k for k in range(-4, 3))
+
+
+def fit_side_probe(vectors: np.ndarray, sides: Sequence[str], identities: Sequence[str],
+                   penalty: float) -> tuple[np.ndarray, float]:
+    """Identity-weighted L2 logistic regression for LEFT (1) against RIGHT (0); the bias is not penalised."""
+    from scipy.optimize import minimize
+
+    y = (np.asarray(sides) == "LEFT").astype(float)
+    identities = np.asarray(identities)
+    _, inverse, counts = np.unique(identities, return_inverse=True, return_counts=True)
+    weight = 1.0 / counts[inverse]
+    weight /= weight.sum()
+
+    def objective(parameters):
+        w, b = parameters[:-1], parameters[-1]
+        z = vectors @ w + b
+        loss = np.sum(weight * (np.logaddexp(0.0, z) - y * z)) + 0.5 * penalty * (w @ w)
+        residual = weight * (1.0 / (1.0 + np.exp(-z)) - y)
+        return loss, np.append(vectors.T @ residual + penalty * w, residual.sum())
+
+    result = minimize(objective, np.zeros(vectors.shape[1] + 1), jac=True, method="L-BFGS-B",
+                      options={"maxiter": 5000})
+    if not result.success:
+        raise RuntimeError(f"side probe did not converge: {result.message}")
+    return result.x[:-1], float(result.x[-1])
+
+
+def choose_probe_penalty(vectors, sides, identities, *, seed: int, folds: int = 5) -> dict[str, Any]:
+    """Identity-grouped cross-validation of the probe penalty on the weighted log loss."""
+    identities = np.asarray(identities)
+    sides = np.asarray(sides)
+    groups = sorted(set(identities))
+    order = np.random.default_rng(seed).permutation(len(groups))
+    fold_of = {groups[i]: position % folds for position, i in enumerate(order)}
+    fold = np.array([fold_of[i] for i in identities])
+    losses = {}
+    for penalty in PROBE_PENALTIES:
+        total = 0.0
+        for k in range(folds):
+            train, test = fold != k, fold == k
+            w, b = fit_side_probe(vectors[train], sides[train], identities[train], penalty)
+            z = vectors[test] @ w + b
+            y = (sides[test] == "LEFT").astype(float)
+            _, inverse, counts = np.unique(identities[test], return_inverse=True, return_counts=True)
+            weight = 1.0 / counts[inverse]
+            total += np.sum(weight * (np.logaddexp(0.0, z) - y * z)) / weight.sum()
+        losses[penalty] = total / folds
+    best = min(losses, key=losses.get)
+    return {"penalty": best, "cross_validated_log_loss": {str(k): float(v) for k, v in losses.items()}}
+
+
+def balanced_accuracy_interval(correct: np.ndarray, sides: Sequence[str], identities: Sequence[str], *,
+                               seed: int, replicates: int = DEFAULT_REPLICATES) -> dict[str, Any]:
+    """Balanced accuracy of per-image correctness with an identity-bootstrap interval."""
+    correct, sides, identities = np.asarray(correct, dtype=float), np.asarray(sides), np.asarray(identities)
+    groups = sorted(set(identities))
+    index = np.array([groups.index(i) for i in identities])
+
+    def balanced(weights):
+        values = [np.average(correct[sides == side], weights=weights[sides == side])
+                  for side in ("LEFT", "RIGHT") if weights[sides == side].sum() > 0]
+        return float(np.mean(values)) if len(values) == 2 else np.nan
+
+    point = balanced(np.ones(len(correct)))
+    rng = np.random.default_rng(seed)
+    draws = []
+    for _ in range(replicates):
+        multiplicity = np.bincount(rng.integers(0, len(groups), size=len(groups)), minlength=len(groups))
+        draws.append(balanced(multiplicity[index].astype(float)))
+    draws = np.array(draws)
+    draws = draws[np.isfinite(draws)]
+    return {"point": point, "interval_95": [float(v) for v in np.percentile(draws, INTERVAL_PERCENTILES)],
+            "images": int(len(correct)), "identities": len(groups)}
+
+
+def probe_outcome(miewid_intervals, megadescriptor_intervals) -> str:
+    """The frozen strong-probe rule over both evaluation roles."""
+    if all(i[0] > 0.8 for i in miewid_intervals) and all(i[1] < 0.6 for i in megadescriptor_intervals):
+        return "CONTRAST_HOLDS"
+    if all(i[0] > 0.6 for i in megadescriptor_intervals):
+        return "SIDE_READABLE_IN_BOTH"
+    return "INCONCLUSIVE"

@@ -348,6 +348,22 @@ Erasure met the decision-gain rule on development identities (results record). T
 
 **Compute.** Cached features, minutes on CPU. H is `scripts/flank_shortcut.py --holdout-erasure` (writing `outputs/m2/flank_shortcut/holdout_erasure.json`). B and L are `scripts/q8_bonus.py erasure-budget` (writing `outputs/m2/q8/erasure_budget.json`).
 
+## Strong linear side probe (designed and authorized by the owner 2026-11-26 after a simulated review, frozen before computation)
+
+**Question.** The erasure section read side with a nearest-class-mean classifier, which found side readable in MiewID (0.93) and not in MegaDescriptor (0.44 and 0.52). A simulated review noted that this is a weak probe: if a stronger linear probe reads side in MegaDescriptor too, the manuscript's contrast "the matcher with the bonus is the one that encodes which side it sees" fails. Cached features only; HOLDOUT is not read.
+
+**Probe.** L2-regularised logistic regression on L2-normalised embeddings, LEFT against RIGHT, with identities weighted equally (each image weighted by one over its identity's labelled count). It is fitted with L-BFGS on the human-labelled images of the direction role and evaluated on those of the other role (FIT → TUNE and TUNE → FIT), as in the erasure section. The penalty is chosen by identity-grouped 5-fold cross-validation (seed 20261133) within the direction role, from the grid 10^-4, 10^-3, …, 10^2 on the mean weighted log loss. The evaluation role is never used for fitting or choice.
+
+**Estimands.** Held-out balanced accuracy for MiewID and MegaDescriptor, each with an identity-bootstrap interval over the evaluation role's identities (2,000 replicates, seed 20261112). Descriptive: the same probe refitted on embeddings after erasing the direction-role side direction, to show whether side stays linearly readable elsewhere in the embedding.
+
+**Rule (frozen), on both evaluation roles.** CONTRAST_HOLDS when the MiewID interval lies above 0.8 and the MegaDescriptor interval lies below 0.6. SIDE_READABLE_IN_BOTH when the MegaDescriptor interval lies above 0.6. INCONCLUSIVE otherwise.
+
+**What can change.** CONTRAST_HOLDS keeps the contrast in the manuscript, now with a strong probe. SIDE_READABLE_IN_BOTH replaces it with the narrower statement that MiewID's side direction carries stranger similarity, while MegaDescriptor's does not. No earlier disposition changes.
+
+*Closed 2026-11-26:* CONTRAST_HOLDS (results record).
+
+**Compute.** Seconds on CPU. `scripts/flank_shortcut.py --probe`, writing `outputs/m2/flank_shortcut/probe.json`.
+
 ## Two formal results on the bonus (declared 2026-11-26 after the decomposition, second-matcher and Q8 results; authorized by the owner 2026-11-26)
 
 Both are post-hoc. They are labelled as such in the manuscript, and they change no earlier disposition.

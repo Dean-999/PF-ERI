@@ -1019,6 +1019,69 @@ def holdout_erasure(args, parser) -> int:
     return 0
 
 
+def probe(args, parser) -> int:
+    """Strong linear side probe for MiewID and MegaDescriptor (PRD, strong linear side probe)."""
+    import glob
+
+    import numpy as np
+
+    paths = {"plan": ROOT / "outputs/m2/pair_scoring/plan.json",
+             "labels": ROOT / "local_data/annotations/image_attributes/private/collected/labels.json"}
+    raw = {name: path.read_bytes() for name, path in paths.items()}
+    docs = {name: json.loads(content) for name, content in raw.items()}
+    plan = docs["plan"]["images"]
+    human = {image: label["side"] for image, label in docs["labels"]["labels"].items()
+             if label["side"] in ("LEFT", "RIGHT") and plan[image]["role"] in ROLES}
+    hashes = {}
+
+    def load(pattern, key):
+        vectors = {}
+        for shard in sorted(glob.glob(str(ROOT / pattern))):
+            hashes[os.path.relpath(shard, ROOT)] = hashlib.sha256(Path(shard).read_bytes()).hexdigest()
+            with np.load(shard, allow_pickle=False) as stored:
+                ids, array = stored["image_ids"].tolist(), stored[key]
+                for index in [i for i, image in enumerate(ids) if image in human]:
+                    vector = array[index].astype(np.float64)
+                    vectors[ids[index]] = vector / np.linalg.norm(vector)
+        return vectors
+
+    matchers = {"MiewID": load("outputs/m2/pair_scoring/features/features_*.npz", "miewid"),
+                "MegaDescriptor": load("outputs/m2/second_matcher/features/shard_*.npz", "embeddings")}
+    analyses = {}
+    for matcher, vectors in matchers.items():
+        for direction_role, evaluation_role in (("FIT", "TUNE"), ("TUNE", "FIT")):
+            fit_images = sorted(i for i in vectors if plan[i]["role"] == direction_role)
+            test_images = sorted(i for i in vectors if plan[i]["role"] == evaluation_role)
+            fit_matrix = np.stack([vectors[i] for i in fit_images])
+            test_matrix = np.stack([vectors[i] for i in test_images])
+            fit_sides, test_sides = [human[i] for i in fit_images], [human[i] for i in test_images]
+            fit_ids, test_ids = [plan[i]["identity"] for i in fit_images], [plan[i]["identity"] for i in test_images]
+            entry = {"direction_images": len(fit_images), "evaluation_images": len(test_images)}
+            u = flank_shortcut.side_direction(flank_shortcut.side_means(fit_matrix, fit_sides, fit_ids))
+            for name, train, test in (("raw", fit_matrix, test_matrix),
+                                      ("after_erasure", flank_shortcut.project(fit_matrix, u),
+                                       flank_shortcut.project(test_matrix, u))):
+                chosen = flank_shortcut.choose_probe_penalty(train, fit_sides, fit_ids, seed=20261133)
+                w, b = flank_shortcut.fit_side_probe(train, fit_sides, fit_ids, chosen["penalty"])
+                correct = np.where(test @ w + b > 0, "LEFT", "RIGHT") == np.array(test_sides)
+                entry[name] = {**chosen, "balanced_accuracy": flank_shortcut.balanced_accuracy_interval(
+                    correct, test_sides, test_ids, seed=20261112)}
+            analyses[f"{matcher}_{direction_role}_to_{evaluation_role}"] = entry
+    outcome = flank_shortcut.probe_outcome(
+        [analyses[f"MiewID_{a}_to_{b}"]["raw"]["balanced_accuracy"]["interval_95"] for a, b in (("FIT", "TUNE"), ("TUNE", "FIT"))],
+        [analyses[f"MegaDescriptor_{a}_to_{b}"]["raw"]["balanced_accuracy"]["interval_95"]
+         for a, b in (("FIT", "TUNE"), ("TUNE", "FIT"))])
+    payload = {"schema_version": "pferi.flank_probe.1", "method_version": METHOD_VERSION, "analyses": analyses,
+               "outcome": outcome, "feature_shard_sha256": hashes}
+    _report("probe.json", payload, paths, raw, parser)
+    for name, entry in analyses.items():
+        print(name, {key: (entry[key]["penalty"], round(entry[key]["balanced_accuracy"]["point"], 3),
+                           [round(v, 3) for v in entry[key]["balanced_accuracy"]["interval_95"]])
+                     for key in ("raw", "after_erasure")})
+    print("outcome", outcome)
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scores", type=Path, default=DEFAULT_SCORES)
@@ -1044,7 +1107,10 @@ def main(argv=None) -> int:
     parser.add_argument("--retrieval", action="store_true", help="ranked retrieval, writing retrieval.json")
     parser.add_argument("--holdout-erasure", action="store_true",
                         help="one held-out check of the erasure, writing holdout_erasure.json (run once)")
+    parser.add_argument("--probe", action="store_true", help="strong linear side probe, writing probe.json")
     args = parser.parse_args(argv)
+    if args.probe:
+        return probe(args, parser)
     if args.holdout_erasure:
         return holdout_erasure(args, parser)
     if args.retrieval:
