@@ -4,6 +4,7 @@ import pytest
 from pferi.flank_shortcut import (decomposition, decomposition_outcome, flank_shortcut, human_side_records,
                                   most_probable_categories, outcome, paired_rank_contrasts)
 from pferi.leopard_replication import different_opposite_pairs
+from pferi.side_estimator import pose_side
 
 
 def record(side, flank=0.9):
@@ -162,3 +163,305 @@ def test_paired_contrasts_detect_a_score_that_removes_the_flank_bonus():
     assert bonus["point"] < -0.3 and bonus["interval_95"][1] < 0
     assert result["methods"]["corrected"]["flank_among_strangers"]["point"] == pytest.approx(0.5, abs=0.1)
     assert result["difference_from_reference"]["corrected"]["cross_flank_identity"]["point"] == 0.0
+
+
+def test_pose_side_reads_facing_direction_and_rejects_vertical_or_missing_axes():
+    assert pose_side({"nose": (10.0, 50.0), "tailbase": (90.0, 55.0)}) == "LEFT"
+    assert pose_side({"nose": (90.0, 50.0), "tailbase": (10.0, 40.0)}) == "RIGHT"
+    assert pose_side({"nose": (50.0, 10.0), "tailbase": (55.0, 90.0)}) is None  # more vertical than horizontal
+    assert pose_side({"nose": (50.0, 50.0), "tailbase": (50.0, 50.0)}) is None
+    assert pose_side({"nose": (10.0, 50.0)}) is None
+
+
+def planted_side_population(seed=0, identities=20, dimension=40, bonus=1.5):
+    """Images with an identity code, a planted side component along axis 0 and noise; returns vectors and pairs."""
+    rng = np.random.default_rng(seed)
+    vectors, sides, owners = {}, {}, {}
+    for identity in range(identities):
+        code = rng.standard_normal(dimension)
+        code[0] = 0.0
+        for side, sign in (("LEFT", 1.0), ("RIGHT", -1.0)):
+            for copy in range(3):
+                name = f"{identity}_{side}_{copy}"
+                vector = code + 0.8 * rng.standard_normal(dimension)
+                vector[0] = sign * bonus + 0.3 * rng.standard_normal()
+                vectors[name], sides[name], owners[name] = vector / np.linalg.norm(vector), side, f"id{identity}"
+    names = sorted(vectors)
+    pairs, categories = [], []
+    for first in range(len(names)):
+        for second in range(first + 1, len(names)):
+            a, b = names[first], names[second]
+            pairs.append({"image_a": a, "image_b": b, "identity_a": owners[a], "identity_b": owners[b],
+                          "pair_class": "SAME_IDENTITY" if owners[a] == owners[b] else "DIFFERENT_IDENTITY"})
+            categories.append("SAME_FLANK" if sides[a] == sides[b] else "OPPOSITE_FLANK")
+    return vectors, sides, owners, pairs, categories
+
+
+def scores_of(vectors, pairs):
+    return [float(vectors[p["image_a"]] @ vectors[p["image_b"]]
+                  / np.linalg.norm(vectors[p["image_a"]]) / np.linalg.norm(vectors[p["image_b"]])) for p in pairs]
+
+
+def test_erasing_the_planted_side_direction_removes_the_bonus_but_a_control_direction_does_not():
+    from pferi.flank_shortcut import control_directions, flank_point, project, side_direction, side_means
+
+    vectors, sides, owners, pairs, categories = planted_side_population()
+    names = sorted(vectors)
+    matrix = np.stack([vectors[name] for name in names])
+    means = side_means(matrix, [sides[n] for n in names], [owners[n] for n in names])
+    u = side_direction(means)
+    erased = dict(zip(names, project(matrix, u)))
+    raw_point = flank_point(pairs, categories, scores_of(vectors, pairs))
+    erased_point = flank_point(pairs, categories, scores_of(erased, pairs))
+    assert raw_point > 0.6
+    assert abs(erased_point - 0.5) < 0.1
+    control = control_directions(matrix, 20, seed=3)
+    control_deltas = [raw_point - flank_point(pairs, categories, scores_of(dict(zip(names, project(matrix, d))), pairs))
+                      for d in control]
+    assert raw_point - erased_point > 3 * max(control_deltas)
+
+
+def test_residual_share_is_the_ratio_of_bonuses_and_is_withheld_without_a_raw_bonus():
+    from pferi.flank_shortcut import project, side_direction, side_means
+
+    vectors, sides, owners, pairs, categories = planted_side_population(identities=12)
+    names = sorted(vectors)
+    matrix = np.stack([vectors[name] for name in names])
+    u = side_direction(side_means(matrix, [sides[n] for n in names], [owners[n] for n in names]))
+    erased = dict(zip(names, project(matrix, u, strength=0.5)))
+    result = paired_rank_contrasts(pairs, categories, {"raw": scores_of(vectors, pairs),
+                                                       "half": scores_of(erased, pairs)}, "raw", replicates=50)
+    raw = result["methods"]["raw"]["flank_among_strangers"]["point"]
+    half = result["methods"]["half"]["flank_among_strangers"]["point"]
+    assert result["residual_flank_share"]["half"]["point"] == pytest.approx((half - 0.5) / (raw - 0.5))
+    assert 0 < result["residual_flank_share"]["half"]["point"] < 1
+
+    no_bonus = planted_side_population(identities=12, bonus=0.0)
+    flat = paired_rank_contrasts(no_bonus[3], no_bonus[4], {"raw": scores_of(no_bonus[0], no_bonus[3]),
+                                                            "same": scores_of(no_bonus[0], no_bonus[3])},
+                                 "raw", replicates=50)
+    assert flat["residual_flank_share"]["same"] is None
+
+
+def test_flank_point_matches_the_paired_contrast_point():
+    from pferi.flank_shortcut import flank_point
+
+    vectors, _, _, pairs, categories = planted_side_population(identities=8)
+    scores = scores_of(vectors, pairs)
+    result = paired_rank_contrasts(pairs, categories, {"raw": scores}, "raw", replicates=10)
+    assert flank_point(pairs, categories, scores) == pytest.approx(
+        result["methods"]["raw"]["flank_among_strangers"]["point"])
+
+
+def test_side_means_weight_identities_equally_and_projection_equalises_them():
+    from pferi.flank_shortcut import nearest_mean_balanced_accuracy, project, side_direction, side_means
+
+    vectors = np.array([[1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]])
+    sides = ["LEFT", "LEFT", "LEFT", "LEFT", "LEFT", "RIGHT"]
+    identities = ["a", "a", "a", "a", "b", "c"]
+    means = side_means(vectors, sides, identities)
+    assert means["LEFT"] == pytest.approx([0.5, 0.5])
+    u = side_direction(means)
+    projected = project(vectors, u)
+    assert projected @ u == pytest.approx(np.zeros(len(vectors)))
+    projected_means = side_means(projected, sides, identities)
+    assert projected_means["LEFT"] == pytest.approx(projected_means["RIGHT"])
+    assert nearest_mean_balanced_accuracy(vectors, sides, means) > 0.5
+
+
+def test_control_directions_are_seeded_unit_vectors():
+    from pferi.flank_shortcut import control_directions
+
+    matrix = np.random.default_rng(1).standard_normal((30, 6))
+    first, again = control_directions(matrix, 5, seed=9), control_directions(matrix, 5, seed=9)
+    assert np.array_equal(first, again)
+    assert np.linalg.norm(first, axis=1) == pytest.approx(np.ones(5))
+    assert not np.allclose(first, control_directions(matrix, 5, seed=10))
+
+
+def test_erasure_outcome_requires_a_small_residual_and_a_beaten_control():
+    from pferi.flank_shortcut import erasure_outcome
+
+    small = {"point": 0.1, "interval_95": [0.0, 0.2]}
+    large = {"point": 0.5, "interval_95": [0.3, 0.7]}
+    assert erasure_outcome([0.1, 0.2], 0.15, small, control_99=0.01) == "BONUS_ON_ONE_DIRECTION"
+    assert erasure_outcome([0.1, 0.2], 0.15, small, control_99=0.2) == "NOT_LOCALISED"
+    assert erasure_outcome([0.05, 0.1], 0.08, large, control_99=0.01) == "PARTIAL"
+    assert erasure_outcome([-0.01, 0.1], 0.04, None, control_99=0.01) == "NOT_LOCALISED"
+
+
+def test_cancellation_law_is_exact_for_equal_variance_gaussian_cells():
+    from pferi.flank_shortcut import cancellation_law
+    from pferi.p1_check import weighted_auc
+
+    rng = np.random.default_rng(4)
+    cells = {"SO": rng.normal(0.30, 0.1, 20000), "DS": rng.normal(0.25, 0.1, 20000), "DO": rng.normal(0.18, 0.1, 20000)}
+
+    def auc(high, low):
+        values = np.concatenate([cells[high], cells[low]])
+        positive = np.r_[np.ones(len(cells[high]), bool), np.zeros(len(cells[low]), bool)]
+        return weighted_auc(values, positive, np.ones(len(values)))
+
+    assert cancellation_law(auc("SO", "DO"), auc("DS", "DO")) == pytest.approx(auc("SO", "DS"), abs=0.01)
+    assert cancellation_law(0.7, 0.7) == pytest.approx(0.5)
+
+
+def test_law_outcome_thresholds():
+    from pferi.flank_shortcut import law_outcome
+
+    assert law_outcome([0.01] * 9 + [0.04]) == "LAW_SUPPORTED"
+    assert law_outcome([0.01] * 5 + [0.03] * 5) == "LAW_APPROXIMATE"
+    assert law_outcome([0.01] * 9 + [0.06]) == "NOT_SUPPORTED"
+
+
+def test_oracle_thresholds_match_an_exhaustive_search():
+    from itertools import product
+
+    from pferi.flank_shortcut import oracle_category_thresholds
+
+    rng = np.random.default_rng(5)
+    n = 60
+    categories = rng.choice(["SAME_FLANK", "OPPOSITE_FLANK", "LIMITED"], n)
+    genuine = rng.random(n) < 0.5
+    scores = np.round(rng.normal(0.2 + 0.2 * genuine + 0.1 * (categories == "SAME_FLANK"), 0.1), 2)
+    weights = rng.integers(1, 3, n).astype(float)
+    target = 0.6
+    result = oracle_category_thresholds(scores, genuine, categories, weights, target)
+
+    grid = np.r_[np.unique(scores), np.inf]
+    best = np.inf
+    for t in product(grid, repeat=3):
+        threshold = np.select([categories == "SAME_FLANK", categories == "OPPOSITE_FLANK"], [t[0], t[1]], t[2])
+        accepted = scores >= threshold
+        if weights[accepted & genuine].sum() >= target * weights[genuine].sum() - 1e-9:
+            best = min(best, weights[accepted & ~genuine].sum() / weights[~genuine].sum())
+    assert result["false_merge_rate"] == pytest.approx(best)
+    assert result["recall"] >= target - 1e-9
+
+
+def test_pair_category_matrix_agrees_with_pairwise_categories():
+    from pferi.flank_shortcut import CATEGORIES, pair_category_matrix
+    from pferi.side_estimator import SIDE_CLASSES
+
+    names = list(PREDICTIONS)
+    sides = np.array([[PREDICTIONS[n]["side_probabilities"][c] for c in SIDE_CLASSES] for n in names])
+    flank = np.array([PREDICTIONS[n]["flank_yes_probability"] for n in names])
+    matrix = pair_category_matrix(sides, flank)
+    pairs = [pair(a, b, 0.0) for i, a in enumerate(names) for b in names[i + 1:]]
+    expected = most_probable_categories(pairs, PREDICTIONS)
+    observed = [CATEGORIES[matrix[names.index(p["image_a"]), names.index(p["image_b"])]] for p in pairs]
+    assert observed == expected
+
+
+def test_catalogue_replay_counts_a_same_flank_false_merge():
+    from pferi.flank_shortcut import CATEGORIES, catalogue_replay
+
+    a = np.array([1.0, 0.0, 0.0])
+    vectors = np.array([a, a + [0, 0.05, 0], [0.0, 1.0, 0.0], [0, 1.0, 0.05], a + [0, 0, 0.1]])
+    identities = ["x", "x", "y", "y", "z"]
+    same, opposite = CATEGORIES.index("SAME_FLANK"), CATEGORIES.index("OPPOSITE_FLANK")
+    categories = np.full((5, 5), opposite, dtype=np.int8)
+    categories[0, 4] = categories[4, 0] = categories[1, 4] = categories[4, 1] = same
+    result = catalogue_replay(vectors, identities, categories, cut=0.5)
+    assert (result["clusters"], result["identities"], result["mixed_clusters"]) == (2, 3, 1)
+    assert result["recall"] == 1.0
+    assert result["stranger_merge_rate"] == pytest.approx(2 / 8)
+    assert result["same_flank_share_of_false_merges"] == 1.0
+    weighted = catalogue_replay(vectors, identities, categories, cut=0.5, multiplicity={"x": 2, "y": 1, "z": 1})
+    assert weighted["stranger_merge_rate"] == pytest.approx(4 / 14)
+
+
+def test_review_regressions_ties_missing_residual_and_unused_categories():
+    from pferi.flank_shortcut import (binned_likelihood_ratio, erasure_outcome, nearest_mean_balanced_accuracy,
+                                      oracle_category_thresholds)
+
+    tied = {"LEFT": np.array([0.3, 0.4]), "RIGHT": np.array([0.3, 0.4]) + 1e-17}
+    vectors = np.array([[1.0, 0.0], [0.0, 1.0], [0.5, 0.5]])
+    assert nearest_mean_balanced_accuracy(vectors, ["LEFT", "RIGHT", "LEFT"], tied) == pytest.approx(0.5)
+    assert erasure_outcome([0.05, 0.1], 0.08, None, control_99=0.01) == "NOT_LOCALISED"
+
+    scores = np.array([0.9, 0.8, 0.1, 0.2, 0.5])
+    genuine = np.array([True, True, False, False, False])
+    categories = np.array(["SAME_FLANK", "OPPOSITE_FLANK", "SAME_FLANK", "OPPOSITE_FLANK", "LIMITED"])
+    result = oracle_category_thresholds(scores, genuine, categories, np.ones(5), 1.0)
+    assert result["false_merge_rate"] == 0.0
+    assert result["thresholds"]["LIMITED"] is None
+
+    rising = binned_likelihood_ratio(np.linspace(0, 1, 100), np.linspace(0, 1, 100) > 0.5, bins=4)
+    assert rising["non_decreasing"]
+    falling = binned_likelihood_ratio(np.linspace(0, 1, 100), np.linspace(0, 1, 100) < 0.5, bins=4)
+    assert not falling["non_decreasing"]
+
+
+def test_axis_term_and_closed_form_prediction_match_a_planted_side_axis():
+    from pferi.flank_shortcut import axis_bonus_terms, project, side_direction, side_means
+
+    vectors, sides, owners, pairs, categories = planted_side_population(identities=30, dimension=60, bonus=1.0)
+    names = sorted(vectors)
+    matrix = np.stack([vectors[n] for n in names])
+    means = side_means(matrix, [sides[n] for n in names], [owners[n] for n in names])
+    u = side_direction(means)
+    coordinate = dict(zip(names, matrix @ u))
+    scores = scores_of(vectors, pairs)
+    products = [coordinate[p["image_a"]] * coordinate[p["image_b"]] for p in pairs]
+    predicted = float(np.linalg.norm(means["LEFT"] - means["RIGHT"]) ** 2 / 2)
+    result = axis_bonus_terms(pairs, categories, scores, products, predicted, replicates=50)
+    erased = dict(zip(names, project(matrix, u)))
+    remainder = [float(erased[p["image_a"]] @ erased[p["image_b"]]) for p in pairs]
+    assert np.allclose(np.asarray(scores), np.asarray(remainder) + np.asarray(products))
+    assert result["axis_share"]["point"] > 0.8
+    assert result["predicted_over_bonus"]["point"] == pytest.approx(1.0, abs=0.2)
+
+
+def test_part_a_and_b_rules():
+    from pferi.flank_shortcut import axis_outcome, geometry_outcome
+
+    assert geometry_outcome([0.85, 1.2]) == "CLOSE"
+    assert geometry_outcome([0.6, 1.2]) == "SAME_ORDER"
+    assert geometry_outcome([0.3, 1.2]) == "NOT_PREDICTED"
+    small = {"interval_95": [0.1, 0.4]}
+    assert axis_outcome(0.6, 0.1, [0.05, 0.1], 0.08, 0.01, small) == "SHARED_AXIS"
+    assert axis_outcome(-0.6, 0.1, [0.05, 0.1], 0.08, 0.01, {"interval_95": [0.3, 0.7]}) == "PARTLY_SHARED"
+    assert axis_outcome(0.05, 0.1, [0.05, 0.1], 0.08, 0.01, small) == "SPECIES_SPECIFIC"
+
+
+def test_side_axis_review_regressions():
+    from pferi.flank_shortcut import axis_bonus_terms, axis_outcome
+
+    assert axis_outcome(0.6, 0.1, [0.05, 0.1], 0.08, 0.01, None) == "SPECIES_SPECIFIC"
+    pairs = [{"identity_a": "a", "identity_b": "b", "pair_class": "DIFFERENT_IDENTITY"},
+             {"identity_a": "a", "identity_b": "c", "pair_class": "DIFFERENT_IDENTITY"}]
+    flat = axis_bonus_terms(pairs, ["SAME_FLANK", "OPPOSITE_FLANK"], [0.3, 0.3], [0.0, 0.0], 0.01, replicates=5)
+    assert flat["bonus"]["point"] == 0 and flat["predicted_over_bonus"] is None and flat["axis_share"] is None
+    with pytest.raises(ValueError):
+        axis_bonus_terms(pairs, ["SAME_FLANK", "SAME_FLANK"], [0.3, 0.3], [0.0, 0.0], 0.01, replicates=5)
+
+
+def test_retrieval_excludes_the_query_encounter_and_counts_same_flank_intrusions():
+    from pferi.flank_shortcut import CATEGORIES, retrieval_outcome, retrieval_outcomes, retrieval_summary
+
+    vectors = np.array([[1.0, 0.0], [1.0, -0.01], [1.0, 0.02], [0.0, 1.0], [1.0, -0.005]])
+    identities = ["x", "x", "x", "y", "z"]
+    encounters = ["e1", "e1", "e2", "e3", "e4"]
+    same, opposite = CATEGORIES.index("SAME_FLANK"), CATEGORIES.index("OPPOSITE_FLANK")
+    categories = np.full((5, 5), opposite, dtype=np.int8)
+    categories[0, 4] = categories[4, 0] = same
+    result = retrieval_outcomes(vectors, identities, encounters, categories)
+    assert result["query"].tolist() == [0, 1, 2]  # y and z have no other encounter of their identity
+    assert result["top1"].tolist() == [False, False, True]  # the same-encounter twin is never a candidate
+    assert result["top1_same_flank_stranger"].tolist() == [True, False, False]
+    assert result["top5"].all()
+    summary = retrieval_summary({"raw": result, "copy": result}, ["x", "x", "x"], "raw", seed=1, replicates=20)
+    assert summary["methods"]["raw"]["top1"]["point"] == pytest.approx(1 / 3)
+    assert summary["difference_from_reference"]["copy"]["top1"]["point"] == 0
+    assert retrieval_outcome([[0.01, 0.03], [0.02, 0.05]]) == "RETRIEVAL_GAIN"
+    assert retrieval_outcome([[-0.01, 0.03], [0.02, 0.05]]) == "NO_RETRIEVAL_CHANGE"
+    assert retrieval_outcome([[-0.03, -0.01], [0.02, 0.05]]) == "RETRIEVAL_LOSS"
+
+
+def test_retrieval_rejects_zero_embeddings():
+    from pferi.flank_shortcut import retrieval_outcomes
+
+    with pytest.raises(ValueError):
+        retrieval_outcomes(np.array([[1.0, 0.0], [0.0, 0.0], [1.0, 0.1]]), ["x", "x", "y"], ["e1", "e2", "e3"],
+                           np.zeros((3, 3), dtype=np.int8))

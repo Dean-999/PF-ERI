@@ -225,6 +225,182 @@ No analysis changes the development result above.
 
 **Does the correction remove the bonus? (declared 2026-11-25, after the decomposition result, descriptive).** The Q6 rank-8 residual adapter and the Q4 head are refitted in Q6's five rotations exactly as in Q6 and Q7 (fitting folds only, seed 20261126 + 4j + 3) and scored on all evaluation-fold main pairs whose two images belong to that fold. Pooled over rotations, every development identity is evaluated once, and the held-out identities are not read. On these pairs the four rank contrasts (P(DS > DO), P(SO > DO), P(SS > DS) and Φ) are computed for raw MiewID, the Q4 head and the adapter. Differences against raw use one shared identity bootstrap (2,000 replicates, seed 20261112). The question is whether the adapter lowers P(DS > DO) towards 0.5 while keeping P(SO > DO) and P(SS > DS). The analysis is descriptive: it changes neither the Q6 disposition nor the decomposition result, and it selects nothing. Training is owner-local (`scripts/q6_heads.py decomposition`).
 
+**Matcher-independent sides (declared 2026-11-25, after the decomposition result, descriptive).** S1 uses MiewID features among its inputs. Pairs that S1 calls SAME_FLANK might therefore share a side direction in the MiewID embedding, which would raise their cosine by construction. The check replaces S1 with sides from the provider skeletons, which never see MiewID:
+- An image's side is LEFT when the nose lies left of the tail base and RIGHT otherwise. The rule needs both keypoints and an axis at least as horizontal as vertical (|dx| ≥ |dy|); other images are excluded.
+- A pair is SAME_FLANK when both images have the same side and OPPOSITE_FLANK when they differ. Readability is not used, because the skeletons carry none.
+
+Coverage was counted before any score was read, without the axis condition: 4,060 of 18,781 planned images carry both keypoints, and FIT and TUNE main pairs with both images covered give about 350 DS and 340 DO pairs. With the axis condition the run kept 3,801 images and 304 DS and 299 DO pairs. The same estimands, bootstrap and seed as the decomposition are reported, including the decision level, for FIT and TUNE pooled and for each role. The analysis changes no disposition. Implemented as `scripts/flank_shortcut.py --pose-decomposition`.
+
+## Second re-identification matcher (proposed 2026-11-25; authorized by the owner 2026-11-25)
+
+**Why.** The decomposition shows a flank bonus for one re-identification matcher, MiewID, and a smaller one for one general-purpose backbone, DINOv2-S. A claim about re-identification models in general needs a second matcher trained for re-identification by a different team on different data.
+
+**Matcher.** MegaDescriptor-L-384 (Hugging Face BVRA/MegaDescriptor-L-384), the most widely used open alternative. Model-card facts recorded before extraction (read 2026-11-25):
+- Licence: CC BY-NC 4.0.
+- Revision pinned to commit 33b3c6f4ee0c386a4126cc3dcd23843920613fa1.
+- Architecture: timm swin_large_patch4_window12_384.
+- Weights: one 1.94 GB PyTorch pickle, loaded with weights_only.
+- Training data: the WildlifeDatasets collection of 29 public re-identification datasets (Čermák et al., WACV 2024, arXiv 2311.09118). No lynx dataset is documented in it, and the model predates CzechLynx. Training overlap with these lynx is therefore not expected, but the full training list is not enumerated, so overlap is not formally excluded.
+- Input: 384 × 384 after resizing, normalised with mean 0.5 and standard deviation 0.5 per channel, as in the card example. The paper's snippet resizes to 224, so the card's 384 is used and the discrepancy is recorded.
+
+**Images and score.** The 5,252 FIT and TUNE images that are endpoints of main pairs, with the same native mask-box crop as the MiewID path, resized to 384 × 384 and normalised as the model card specifies. The score is the cosine of L2-normalised embeddings.
+
+**Estimands and rule.** The decomposition's rank and score levels on FIT and TUNE main pairs with S1 categories, and on the skeleton-side subset; no decision level, because 0.2246 is MiewID's threshold. The bonus is reported as present on a role when the 95% interval of P(DS > DO) lies above 0.5. The recognition control P(SS > DS) is reported so that a weak matcher is not mistaken for an absent bonus.
+
+**What can change.** A bonus for MegaDescriptor supports the claim that re-identification training rewards a shared flank. No bonus restricts the claim to MiewID, and the manuscript title is changed accordingly. HOLDOUT is not read.
+
+**Compute.** Owner-local: a download of about 2 GB and CPU extraction of 5,252 crops, estimated at 1 to 2 hours. A seeded 200-image timing check runs first. Implemented in `src/pferi/second_matcher.py` and `scripts/second_matcher.py` (timing, extract, decompose).
+
+*Closed 2026-11-26:* no bonus detected for MegaDescriptor on any role (results record); the claim is restricted to MiewID and the title changed as specified above.
+
+## Where the bonus lives: erasing one side direction (designed and authorized by the owner 2026-11-26, frozen before computation)
+
+**Question.** Is MiewID's flank bonus carried by a single linear side direction of its embedding? If it is, the bonus is a localised, nameable property of the representation, which explains why a training objective on the bonus (Q8 C2) removed it with little identity cost. MegaDescriptor, which shows no bonus, is the comparison.
+
+**Method and evidence.** Linear concept erasure. For a binary concept, a representation is linearly guarded (no linear classifier beats a constant predictor under any convex loss) when the class-conditional means are equal. An affine map PX + b is guarded if and only if the null space of P contains the columns of the cross-covariance between X and the one-hot concept; for two classes that space is spanned by the difference of class means (Belrose et al., LEACE, arXiv 2306.03819, Theorems 3.1, 3.4 and 4.1). The analysis uses the orthogonal projection that removes this one direction. It is closed form, needs no training and no hyperparameter, and changes each embedding only along that direction. The whitened LEACE eraser is not used, because with 2,152 dimensions and a few hundred labelled images the covariance cannot be estimated reliably; that choice is recorded. Guardedness holds on the images that define the direction; on the evaluation role it is checked, not assumed.
+
+**Direction and evaluation (cross-role, no identity overlap).**
+- *Direction.* On one role, take the human-labelled images with side LEFT or RIGHT (FIT 484 images of 97 identities, TUNE 333 of 49), whatever their readability; a pre-computation count of 481 left out three LEFT images with unknown readability. Compute the L2-normalised MiewID embeddings, average each side with every identity weighted equally (each identity's mean per side, then the mean over identities), and take the unit difference u = (m_LEFT − m_RIGHT)/‖·‖.
+- *Erasure.* Every evaluation embedding x becomes Px = x − (x·u)u, and a pair's score is the cosine of the two projected embeddings. The guardedness guarantee applies to Px itself; L2-normalising Px can separate the side means again (independent review, 2026-11-26), so separability is measured on Px, while the cosine score is unaffected by the norm.
+- *Evaluation.* The direction from FIT is applied to TUNE main pairs, and the direction from TUNE to FIT main pairs, with the most probable S1 category as in the decomposition. Directions are never evaluated on the role that defined them.
+
+**Estimands.** On each evaluation role, the four rank contrasts for raw and erased scores and their differences, with one shared identity bootstrap (2,000 replicates, seed 20261112; `paired_rank_contrasts`): ΔA_flank = A_flank(raw) − A_flank(erased), Δ P(SS > DS), Δ P(SO > DO) and ΔΦ. Diagnostics:
+- held-out side separability: the balanced accuracy of the nearest-class-mean side classifier on the evaluation role's human LEFT/RIGHT labels, on x before and on Px after erasure, with class means from the direction role computed the same way;
+- the share of evaluation embedding variance along u.
+
+**Control.** Removing any direction changes cosines slightly. 1,000 control directions are drawn from a Gaussian with the covariance of the direction role's labelled embeddings (seed 20261127), normalised to unit length and erased the same way. The control distribution is that of the ΔA_flank point estimates over the 1,000 directions.
+
+**Decision rule (frozen, revised the same day after an independent review and before any computation), per evaluation role.** The residual share is ρ = (A_flank(erased) − 0.5)/(A_flank(raw) − 0.5), computed in every bootstrap replicate from the shared draws. The first version accepted an erased interval that merely contained 0.5, which allows a large residual bonus such as [0.48, 0.62]; it was replaced before any score was computed.
+ρ is defined only when the raw A_flank interval lies above 0.5, which holds for MiewID on both roles (decomposition record); otherwise ρ is reported as unavailable and only raw, erased and ΔA_flank are given (as expected for MegaDescriptor, whose raw interval contains 0.5). The rule applies to MiewID only.
+- BONUS_ON_ONE_DIRECTION: the upper bound of the ρ interval is at most 0.25 (at least three quarters of the bonus removed), and the ΔA_flank point exceeds the 99th percentile of the control distribution.
+- PARTIAL: the ΔA_flank interval lies above 0 and its point exceeds the control's 99th percentile, but the ρ upper bound exceeds 0.25.
+- NOT_LOCALISED: otherwise.
+
+The mechanism claim is made only if both roles give the same outcome. The identity contrasts are reported with their intervals and are not part of the rule. A drop of P(SS > DS) whose interval lies wholly below −0.02 (Q8's guard margin) is reported as an identity cost.
+
+**Descriptive analyses (no decision).**
+- *MegaDescriptor.* The same procedure on its cached embeddings: separability before and after, and the four rank contrasts. Question: does MegaDescriptor encode side linearly without that direction raising stranger similarity?
+- *Skeleton-side direction.* The direction is estimated from skeleton sides (the matcher-independent rule) on the direction role's planned images instead of human labels.
+- *Dose.* The decomposition after erasing a multiple c·u of the direction, for c in {0.25, 0.5, 0.75, 1}, i.e. x − c(x·u)u, to show whether the bonus falls in proportion.
+
+**What can change.** BONUS_ON_ONE_DIRECTION on both roles lets the manuscript state that MiewID's bonus is carried by one side direction, and motivates erasure as a training-free comparator to Q8 C2 in a later, separately specified stage. PARTIAL or NOT_LOCALISED is reported as such: the bonus is then not linear and one-dimensional, or not only that. No earlier disposition changes, and HOLDOUT is not read.
+
+**Compute.** Cached features only, closed form, seconds on CPU. Implemented as `scripts/flank_shortcut.py --erasure`, writing `outputs/m2/flank_shortcut/erasure.json`.
+
+## Side axis across species and the geometry of the bonus (designed and authorized by the owner 2026-11-26, frozen before computation)
+
+Both follow the side-direction erasure (PARTIAL on both roles). They use cached features only, and HOLDOUT is not read.
+
+**A. Is MiewID's side axis shared across species?** MiewID was trained on many species. If the lynx side direction also carries the leopard bonus, the bonus belongs to a species-general laterality axis of the matcher rather than to one species.
+- *Directions.* u_lynx from all human-labelled FIT and TUNE lynx images with side LEFT or RIGHT (817 images), and u_leopard from all Leopard ID 2022 annotations (human viewpoint labels), each the identity-weighted LEFT minus RIGHT mean difference of L2-normalised MiewID embeddings, as in the erasure section.
+- *Alignment.* cos(u_lynx, u_leopard). Null: the cosine between u_lynx and 1,000 directions drawn with the covariance of the leopard embeddings (seed 20261127). Reliability ceiling: the cosine between leopard directions from two identity-disjoint halves (seed 20261130). The two datasets may use opposite conventions for LEFT, so alignment is judged on |cos| and the sign is reported; erasure does not depend on the sign.
+- *Transfer erasure.* u_lynx is projected out of every leopard embedding and the leopard decomposition recomputed on the decomposition's leopard pairs (rank level, shared bootstrap, 2,000 replicates, seed 20261112), with ΔA_flank = raw − erased, the residual share ρ and the control distribution of 1,000 covariance-matched leopard directions, as in the erasure section. The reverse transfer, u_leopard projected out of lynx FIT and TUNE main pairs, is reported beside it.
+- *Own-species reference (descriptive).* Leopard identities are split into two seeded halves (seed 20261130); each half's pairs, with both identities in that half, are scored after erasing the direction from the other half, and the two halves are pooled.
+- *Rule (frozen).* SHARED_AXIS: |cos| exceeds the null's 99th percentile, the transfer ΔA_flank interval lies above 0 with its point above the control's 99th percentile, and the upper bound of the transfer ρ interval is at most 0.5 (at least half the leopard bonus removed by the lynx direction). PARTLY_SHARED: the first two conditions hold but the ρ upper bound exceeds 0.5. SPECIES_SPECIFIC: otherwise.
+
+**B. Does the side axis predict the size of the bonus?** For unit embeddings x and the side coordinate c = x·u, the score splits exactly as s(a, b) = (Px_a)·(Px_b) + c_a c_b, where P removes u. If c is a common offset plus +κ on LEFT and −κ on RIGHT images, the product term adds 2κ² to the mean stranger score on the same flank relative to opposite flanks, with balanced LEFT and RIGHT pairs. Since u is the unit mean difference, κ = ‖m_LEFT − m_RIGHT‖/2, so the predicted score bonus is B_pred = ‖m_LEFT − m_RIGHT‖²/2. It needs only the two class means of the direction role and no pair.
+- *Estimands, per evaluation role, with the direction from the other role.* B = mean s(DS) − mean s(DO) (the decomposition's score-level stranger flank effect, S1 categories); the axis term B_axis = mean c_a c_b over DS − over DO, an exact share of B; the axis share B_axis/B; and the ratio B_pred/B. Intervals from the identity bootstrap of the evaluation role (2,000 replicates, seed 20261112); B_pred is fixed by the direction role.
+- *Rule (frozen), MiewID, both roles.* CLOSE when the B_pred/B interval lies within [0.8, 1.25]; SAME_ORDER when it lies within [0.5, 2] but not CLOSE; NOT_PREDICTED otherwise. The claim needs the same outcome on both roles.
+- *Descriptive.* The same for MegaDescriptor, where B is near zero, so only B_pred and B are reported, not their ratio; and for leopard with the cross-fitted halves of part A, against the leopard score bonus.
+
+**What can change.** SHARED_AXIS lets the manuscript say that MiewID carries one laterality axis across species and that the bonus rides on it. CLOSE or SAME_ORDER lets it state a closed-form account of the bonus's size from two class means. Other outcomes are recorded and the claims are not made. No earlier disposition changes.
+
+**Compute.** Cached features only, minutes on CPU. Implemented as `scripts/flank_shortcut.py --side-axis`, writing `outputs/m2/flank_shortcut/side_axis.json`.
+
+## Erasure as a training-free correction: decisions and retrieval (designed and authorized by the owner 2026-11-26, frozen before computation)
+
+The side-direction erasure removed most of the bonus at the rank level without training. Two questions remain for users: what it does to accept/reject decisions, compared with Q8's corrections, and what it does to ranked candidate lists, the form in which most identification software presents matches. Cached features only; HOLDOUT is not read.
+
+**D. Decisions, in Q8's design.** Q8's five rotations, population (within-fold main pairs plus the score-blind expansion, the same seed and therefore the same pairs) and decision endpoint are reused unchanged.
+- *Methods.* Raw MiewID, C1 (flank-aware thresholds, recomputed as in Q8) and erasure. In rotation j, the side direction comes from the human-labelled LEFT/RIGHT images of the fitting-fold identities only, as in the erasure section; scores are cosines of projected unit embeddings.
+- *Endpoints.* Q8's rank contrasts on the pooled evaluation pairs, and Q8's decision endpoint: a global threshold matched to raw recall on the calibration fold, overall and per-category false-merge rate and recall, with paired identity-bootstrap differences (2,000 replicates, seed 20261112).
+- *Rule (frozen).* ERASURE_DECISION_GAIN when the interval of the overall false-merge difference (erasure − raw) lies below 0 and the interval of the overall recall difference has a lower bound of at least −0.02, as in Q8's DECISION_GAIN. Otherwise NO_DECISION_GAIN, with the category shifts reported.
+- *Comparison with C2 (descriptive).* C2 is not retrained. Its recorded Q8 values on the same pairs, with the same bootstrap draws over the same identities, are set beside erasure's; the comparison is not paired and decides nothing.
+
+**R. Ranked retrieval.** Each planned FIT or TUNE image with cached features is a query against a gallery of all other images of its role, except images from the query's own encounter, which would make near-duplicate frames trivial matches. Queries whose identity has no image in another encounter are excluded.
+- *Scores.* Raw cosine, and cosine after erasing the direction from the other role (as in the erasure section).
+- *Endpoints, per role.* Top-1 and top-5 accuracy, meaning that at least one same-identity image ranks in the first one or five. Same-flank intrusion: among queries whose top-1 is a stranger, the share in which that stranger's pair with the query is SAME_FLANK under S1, against the SAME_FLANK share among all of the query's stranger candidates.
+- *Uncertainty.* The gallery is fixed. Queries are reweighted by their identity's multiplicity in an identity bootstrap (2,000 replicates, seed 20261131), with paired differences erased − raw.
+- *Rule (frozen).* RETRIEVAL_GAIN when the top-1 difference interval lies above 0 on both roles; RETRIEVAL_LOSS when it lies below 0 on either role; NO_RETRIEVAL_CHANGE otherwise.
+
+**What can change.** ERASURE_DECISION_GAIN or RETRIEVAL_GAIN lets the manuscript present erasure as a training-free correction with that benefit. Otherwise the manuscript makes no such claim; descriptive category and intrusion results can still describe how the bonus acts. No earlier disposition changes.
+
+**Compute.** Cached features, minutes on CPU. D is implemented in `src/pferi/q8_bonus.py` and `scripts/q8_bonus.py erasure` (writing `outputs/m2/q8/erasure.json`). R is `scripts/flank_shortcut.py --retrieval` (writing `outputs/m2/flank_shortcut/retrieval.json`).
+
+## Two formal results on the bonus (declared 2026-11-26 after the decomposition, second-matcher and Q8 results; authorized by the owner 2026-11-26)
+
+Both are post-hoc. They are labelled as such in the manuscript, and they change no earlier disposition.
+
+**T1, the cancellation law at the rank level.** The score identity SO − DS = (SO − DO) − (DS − DO) is exact on mean cosine. Its rank analogue holds exactly when the four cells' scores are Gaussian with a common variance, since then P(X > Y) = Ψ((μ_X − μ_Y)/(σ√2)) for the standard normal CDF Ψ (the equal-variance binormal ROC model):
+
+Ψ⁻¹(Φ) = Ψ⁻¹(A_id,opp) − Ψ⁻¹(A_flank),  so  Φ_pred = Ψ(Ψ⁻¹(A_id,opp) − Ψ⁻¹(A_flank)).
+
+The law says that cross-flank matching is fixed by two numbers, the cross-flank identity signal and the flank bonus, and that Φ = 0.5 exactly when they are equal.
+- *Discovery.* It was noticed on five reported conditions: MiewID S1 FIT and TUNE, MegaDescriptor S1 FIT and TUNE, and leopard. Those are reported but not used to test it.
+- *Test conditions.* Every other condition with reported A_id,opp, A_flank and Φ from the same pairs:
+  - decomposition: human categories, different traps FIT and TUNE, DINOv2 FIT and TUNE;
+  - skeleton sides: FIT and TUNE pooled, FIT, TUNE (MiewID);
+  - MegaDescriptor skeleton sides: pooled, FIT, TUNE;
+  - Q6 decomposition: Q4 head and residual adapter;
+  - Q8 pooled evaluation pairs: Q6 control, C1, C2;
+  - side-direction erasure, once run: erased MiewID on each evaluation role.
+  Raw-MiewID rows that repeat an already listed population are not counted twice. The conditions share pairs and are not independent.
+- *Rule (frozen).* LAW_SUPPORTED when |Φ_pred − Φ| ≤ 0.02 on at least 90% of test conditions and ≤ 0.05 on all; LAW_APPROXIMATE when ≤ 0.05 on all but the first part fails; NOT_SUPPORTED otherwise. The linear form Φ ≈ A_id,opp − A_flank + 0.5 is reported beside it as a comparator, and the per-cell score standard deviations are reported to show how far the equal-variance assumption holds.
+- *Use.* A supported law gives the manuscript one equation that places all matchers, species and corrections on a single plane (A_flank against A_id,opp, with Φ as contour lines), and predicts how far any correction must lower A_flank to reach a target Φ.
+
+**T2, what any flank-aware threshold rule can achieve.** Q3, Q5 and Q8 C1 used category-specific thresholds and none lowered overall false merges. T2 asks whether that is an estimation failure or a structural limit. Among rules that propose SAME when a pair's score is at least a threshold t_k for its S1 category k (SAME_FLANK, OPPOSITE_FLANK, LIMITED), the rule that minimises overall false merges at a fixed overall recall is computed in hindsight on the same pairs. That is optimistic by construction: in expectation its gain bounds that of any rule of this class fitted on other identities. When each category's genuine-to-stranger likelihood ratio increases with the score, the Neyman–Pearson lemma makes this class contain the optimal rule that uses only the score and the category; monotonicity is checked descriptively with binned ratios.
+- *Population and recall.* Main pairs of FIT and of TUNE separately, with S1 categories as in the decomposition. Recall is fixed to that of the global threshold 0.2246 on the same pairs.
+- *Optimisation.* An exact search over the observed score values as candidate thresholds for SAME_FLANK and OPPOSITE_FLANK; for each candidate pair, the LIMITED threshold is the largest one that keeps overall recall at least at the target.
+- *Estimand.* Oracle gain = overall false-merge rate of the global threshold minus that of the hindsight rule, with the optimisation repeated in every replicate of the identity bootstrap (2,000 replicates, seed 20261112). The category false-merge rates of the hindsight rule are also reported.
+- *Reading (frozen).* THRESHOLD_LIMITED when the upper bound of the oracle gain interval is below 0.02 on both roles: no flank-aware threshold rule, even one chosen in hindsight, lowers overall false merges by 2 points or more at matched recall, so the remedy must change the scores. THRESHOLD_HEADROOM when the lower bound exceeds 0.02 on either role: the earlier failures were then failures of estimation from few identities. INCONCLUSIVE otherwise.
+
+**Compute.** Existing reports and cached scores only; seconds. Implemented in `src/pferi/flank_shortcut.py` and `scripts/flank_shortcut.py --law` and `--threshold-bound`.
+
+## Mirror test: is the bonus a chiral property of the side? (designed and authorized by the owner 2026-11-26; revised the same day after an independent review, before any extraction)
+
+**Question.** Same-flank photographs might score alike because of how a side looks, which is chiral (body orientation in a lateral view, and the geometry of that side's markings), or because of non-chiral context that co-occurs with a side (scene, lighting, camera position, season). A horizontal flip reverses everything chiral and leaves non-chiral context in place. If the bonus is chiral, flipping one image of an opposite-flank stranger pair creates it and flipping one image of a same-flank pair removes it; if it is non-chiral context, flipping does neither.
+
+*Revision.* The first version asked whether the bonus follows body orientation or the spot pattern. The review showed that a flip reverses both together: a matcher that reads only the geometry of the markings would pass the orientation rule. In a lateral view the side also fixes which way the animal faces, so no photographic intervention varies orientation with the markings held fixed. The test therefore asks only the chiral versus non-chiral question, and its outcomes are renamed.
+
+**Evidence and transfer.** Mirror images are an established probe of laterality in re-identification: Rueda-Toicen et al. (arXiv 2026, jaguars) measure how strongly embeddings separate an image from its mirror. The transfer here differs: the flip is applied inside real stranger pairs and read through the decomposition. A flip also mirrors the background and any asymmetric framing; the double-flip null and the different-trap subset address this.
+
+*Paused 2026-11-26 before implementation.* A second independent review showed that a flip also reverses chiral cues of the scene and framing (for example a feature whose sign depends on which frame edge is lit), so CHIRAL_CUE cannot be attributed to the animal's side without a control that separates the animal from the mirrored scene. After two review rounds the stage is paused for the owner's decision; nothing was extracted.
+
+**Images and scores.** The 5,252 FIT and TUNE endpoint images of main pairs, with the same native mask-box crop, flipped left to right before each matcher's own preprocessing. MiewID (primary) and MegaDescriptor-L-384 (descriptive) embed the flipped crops; the original embeddings are the cached ones. For a pair (a, b), write s for the original score, s_one = (s(flip a, b) + s(a, flip b))/2 for one image flipped (averaging which one), and s_both = s(flip a, flip b).
+
+**Estimands (main pairs, S1 categories of the original images, per role).** With bonus B = mean s(DS) − mean s(DO):
+- F_create = (mean s_one(DO) − mean s(DO)) / B, the share of the bonus created by matching the chirality of the two images;
+- F_remove = (mean s(DS) − mean s_one(DS)) / B, the share removed by mismatching it;
+- null N = mean over DS and DO pairs of s_both − s, expressed as N / B.
+Identity cells are reported descriptively: the change of SO under one flip (does matching chirality raise cross-flank identity?) and of SS under one flip (how much within-flank recognition survives a mirrored pattern?). All ratios are recomputed in each replicate of the identity bootstrap (2,000 replicates, seed 20261112).
+
+**Decision rule (frozen), per role, MiewID.**
+- CHIRAL_CUE: the lower bounds of the F_create and F_remove intervals both exceed 0.5, and the |N / B| interval lies below 0.25.
+- NON_CHIRAL_CUE: the upper bounds of both F intervals lie below 0.25, and |N / B| lies below 0.25.
+- MIXED: |N / B| below 0.25 and neither of the above.
+- FLIP_ARTEFACT: the |N / B| interval reaches 0.25 or more; the flip then changes scores by itself and the test is uninformative.
+The claim needs the same outcome on FIT and TUNE. Different-trap pairs are reported as a sensitivity analysis.
+
+**What can change.** CHIRAL_CUE says that the bonus is carried by how a side looks rather than by context that comes with it, which rules out scene and camera explanations beyond the different-trap check; which chiral cue (orientation or marking geometry) is not identified. NON_CHIRAL_CUE says that the bonus comes from context co-occurring with a side, which would reopen the background explanation. No earlier disposition changes, and HOLDOUT is not read.
+
+**Compute.** Owner-local: about half an hour per matcher on CPU for the flipped crops, after a seeded 200-image timing check. Implemented in `src/pferi/mirror_test.py` and `scripts/mirror_test.py` (timing, extract, analyse), reusing the shard format and loaders of `second_matcher` and `pair_scoring`.
+
+## Catalogue replay: what the bonus does to an automated count (designed and authorized by the owner 2026-11-26, frozen before computation; descriptive)
+
+**Question.** The decision-level cells describe pairs sampled 1:1 by identity class, not a catalogue. An ecologist asks how many animals an automated clustering would report and which errors it would make. The replay clusters every planned image of a role with cached MiewID features, so it uses the role's real image composition.
+
+**Design.** For FIT (4,652 images, 101 identities) and TUNE (2,200 images, 50 identities) separately: average-linkage agglomerative clustering on cosine distance 1 − s, cut where the linkage similarity falls below the frozen threshold 0.2246. Reported:
+- clusters against true identities, and the number of clusters containing more than one identity;
+- pairwise merge precision and recall over all within-role image pairs;
+- among wrongly merged stranger image pairs, the share that are SAME_FLANK under S1 (FIT out-of-fold, TUNE adopted), against that share among all stranger image pairs.
+- *Counterfactual.* The same after erasing the side direction from the other role (previous section, strength 1), with the cut chosen so that the other role's main-pair recall at the cut equals raw recall at 0.2246. The cut is never set on the replayed role.
+
+**Uncertainty.** Identity bootstrap over the replayed role's identities (500 replicates, seed 20261128). Each replicate clusters the images of the distinct drawn identities once, and pair metrics weight a same-identity pair by its identity's multiplicity and a stranger pair by the product of the two multiplicities. *Revised before computation:* the first version kept repeated identities as distinct copies, but identical copies would always cluster together and be counted as false merges. Cluster counts are reported for the full role only.
+
+**Reading.** Descriptive only; no rule. It quantifies, in a catalogue rather than in sampled pairs, how far automated counts merge animals and whether the flank bonus drives those merges. Official identities are the reference and contain a few errors (Q1 audit), which is reported. HOLDOUT is not read.
+
+**Compute.** Cached features only; minutes on CPU. Implemented as `scripts/flank_shortcut.py --catalogue` after the erasure analysis.
+
 ## Q8: removing the flank bonus (designed 2026-11-25, revised after an independent design review the same day; authorized by the owner 2026-11-25)
 
 **Question.** The decomposition located the failure in a flank bonus among strangers, and re-scoring against same-flank strangers sharpened within-flank recognition without removing it (results record). Q8 asks whether the bonus can be removed without losing identity signal, and whether removing it lowers false merges at a single global threshold. A single global threshold is the setting in which the bonus raises same-flank false merges. Within one flank category the bonus acts as an offset, so a pure offset cannot change same-flank false merges at equal same-flank recall. Q8 therefore does not use the Q6 endpoint.

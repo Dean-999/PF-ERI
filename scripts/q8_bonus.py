@@ -65,15 +65,77 @@ def _summary(report):
           f"C2 method contribution {outcomes['c2_method_contribution']}")
 
 
+def _erasure(args, parser) -> int:
+    """Decision-level side-direction erasure (PRD, erasure as a training-free correction, part D)."""
+    import json
+
+    output = args.output_dir / "erasure.json"
+    if os.path.lexists(output):
+        parser.error(f"refusing to overwrite {output}")
+    started = time.perf_counter()
+    data, groups, inputs = q5_cli.load_inputs(args)
+    raw_labels = args.labels.read_bytes()
+    inputs["labels"] = {"path": str(args.labels.resolve()), "sha256": q3_cli._sha256_bytes(raw_labels)}
+    sides = {image: label["side"] for image, label in json.loads(raw_labels)["labels"].items()
+             if label["side"] in ("LEFT", "RIGHT")}
+    evaluation_started = time.perf_counter()
+    result = q8.run_erasure(data, groups, sides)
+    config = {"methods": q8.ERASURE_METHODS, "rotations": 5, "fold_seed": q6.SEED,
+              "expansion_seed": q8.EXPANSION_SEED, "bootstrap_seed": p1_check.DEFAULT_SEED,
+              "replicates": p1_check.DEFAULT_REPLICATES, "recall_guard_margin": q8.MARGIN}
+    provenance = q3_cli._provenance(inputs, config, SCHEMA + ".erasure", time.perf_counter() - evaluation_started,
+                                    started)
+    for filename in ("scripts/q8_bonus.py", "src/pferi/q8_bonus.py", "src/pferi/flank_shortcut.py"):
+        provenance["source_sha256"][filename] = q3_cli._sha256_file(ROOT / filename)
+    # Descriptive, unpaired: C2's recorded Q8 values on the same pairs and bootstrap draws (PRD).
+    q8_report_path = args.output_dir / "report.json"
+    q8_raw = q8_report_path.read_bytes()
+    provenance["inputs"]["q8_report"] = {"path": str(q8_report_path.resolve()), "sha256": q3_cli._sha256_bytes(q8_raw)}
+    recorded = json.loads(q8_raw)
+    result["c2_recorded"] = {"bonus_endpoint": recorded["bonus_endpoint"]["methods"]["c2"],
+                             "decision": recorded["decision_endpoint"]["methods"]["c2"],
+                             "decision_difference_from_raw": recorded["decision_endpoint"]["difference_from_raw"]["c2"]}
+    q3_cli._write_new(output, q2_gate._clean({**result, "config": config, "provenance": provenance}))
+    rank, decision = result["bonus_endpoint"], result["decision_endpoint"]
+
+    def short(entry):
+        if entry is None or entry["point"] is None:
+            return "undefined"
+        interval = entry["interval_95"]
+        return f"{entry['point']:.3f} [{interval[0]:.3f}, {interval[1]:.3f}]" if interval else f"{entry['point']:.3f}"
+
+    for method in q8.ERASURE_METHODS:
+        print(method, "P(DS > DO)", short(rank["methods"][method][q8.BONUS]), "Phi",
+              short(rank["methods"][method]["shortcut"]))
+        for group in ("overall", *q8.CATEGORIES):
+            values = decision["methods"][method][group]
+            change = decision["difference_from_raw"][method][group]
+            print("   ", group, "FMR", short(values["fmr"]), "change", short(change["fmr"]),
+                  "| recall", short(values["recall"]), "change", short(change["recall"]))
+    c2 = result["c2_recorded"]
+    print("c2 (recorded Q8, unpaired)", "P(DS > DO)", short(c2["bonus_endpoint"][q8.BONUS]),
+          "overall FMR change", short(c2["decision_difference_from_raw"]["overall"]["fmr"]),
+          "SAME_FLANK FMR change", short(c2["decision_difference_from_raw"]["SAME_FLANK"]["fmr"]))
+    print("outcome", result["outcome"])
+    print(f"Wrote {output}")
+    return 0
+
+
 def main(argv=None) -> int:
     """Parse the owner-local command, write one report and print its main results."""
     parser = argparse.ArgumentParser(description=__doc__)
-    run = parser.add_subparsers(dest="command", required=True).add_parser("run")
-    for option in ("plan", "scores", "features", "predictions", "out_of_fold", "catalog"):
-        run.add_argument("--" + option.replace("_", "-"), type=Path,
-                         default=getattr(q3_cli, "DEFAULT_" + option.upper()))
-    run.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    commands = parser.add_subparsers(dest="command", required=True)
+    run = commands.add_parser("run")
+    erasure = commands.add_parser("erasure", help="side-direction erasure in Q8's design (no training)")
+    for command in (run, erasure):
+        for option in ("plan", "scores", "features", "predictions", "out_of_fold", "catalog"):
+            command.add_argument("--" + option.replace("_", "-"), type=Path,
+                                 default=getattr(q3_cli, "DEFAULT_" + option.upper()))
+        command.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    erasure.add_argument("--labels", type=Path, default=q3_cli.DEFAULT_LABELS)
     args = parser.parse_args(argv)
+    if args.command == "erasure":
+        return _erasure(args, parser)
 
     output = args.output_dir / "report.json"
     if os.path.lexists(output):

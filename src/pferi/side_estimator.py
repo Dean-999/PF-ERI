@@ -142,6 +142,21 @@ def unfiltered_side(points: Mapping[str, tuple[float, float]]) -> str | None:
     return "LEFT" if points["nose"][0] - points["tailbase"][0] < 0 else "RIGHT"
 
 
+def pose_side(points: Mapping[str, tuple[float, float]]) -> str | None:
+    """Matcher-independent side from the provider skeleton, without the mask-box check.
+
+    LEFT when the nose lies left of the tail base, RIGHT otherwise; None without both keypoints or when the
+    nose-to-tailbase axis is more vertical than horizontal (|dx| < |dy|) or has zero length.
+    """
+    if "nose" not in points or "tailbase" not in points:
+        return None
+    dx = points["nose"][0] - points["tailbase"][0]
+    dy = points["nose"][1] - points["tailbase"][1]
+    if (dx == 0 and dy == 0) or abs(dx) < abs(dy):
+        return None
+    return "LEFT" if dx < 0 else "RIGHT"
+
+
 def _inside_box(point: tuple[float, float], bbox: tuple[int, int, int, int]) -> bool:
     x0, y0, x1, y1 = bbox
     return x0 <= point[0] < x1 and y0 <= point[1] < y1

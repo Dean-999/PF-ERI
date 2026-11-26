@@ -364,3 +364,78 @@ def run(data, groups):
     return {"bonus_endpoint": bonus, "main_pair_sensitivity": sensitivity, "decision_endpoint": decision,
             "rotations": diagnostics, "evaluation_score_std": {m: float(s.std()) for m, s in scores.items()},
             "outcomes": _outcomes(bonus, decision)}
+
+
+ERASURE_METHODS = ("raw", "c1", "erasure")
+
+
+def erasure_outcome(decision) -> str:
+    """The frozen rule of the decision-level erasure (PRD): Q8's decision-gain test for erasure."""
+    overall = decision["difference_from_raw"]["erasure"]["overall"]
+    fmr, recall = overall["fmr"]["interval_95"], overall["recall"]["interval_95"]
+    if fmr is not None and fmr[1] < 0 and recall is not None and recall[0] >= -MARGIN:
+        return "ERASURE_DECISION_GAIN"
+    return "NO_DECISION_GAIN"
+
+
+def run_erasure(data, groups, sides):
+    """Q8's rotations, population and decision endpoint for raw, C1 and side-direction erasure (no training).
+
+    sides maps human-labelled images to LEFT or RIGHT; each rotation's direction uses fitting-fold identities only.
+    """
+    plan, features, records, pairs, table = data
+    q6._require_development(plan["images"], pairs)
+    if not np.array_equal(table.pair_id, [pair["pair_id"] for pair in pairs]):
+        raise ValueError("Q8 pair IDs differ from table order")
+    folds = q6.make_folds(groups)
+    rng = np.random.default_rng(EXPANSION_SEED)
+    main_categories = np.asarray(flank_shortcut.most_probable_categories(pairs, records))
+    populations = []
+    for evaluation in folds:
+        indexes = np.flatnonzero(q6._within(table, evaluation))
+        main = [pairs[i] for i in indexes]
+        populations.append((indexes, main, expand_population(plan, features, records, evaluation, main, rng)))
+
+    population, categories, rotations, diagnostics = [], [], [], []
+    pooled = {m: [] for m in ERASURE_METHODS}
+    for j, (ev, main, expansion) in enumerate(populations):
+        calibration = (j + 1) % 5
+        train = {identity for k, fold in enumerate(folds) if k not in (j, calibration) for identity in fold}
+        cal = np.flatnonzero(q6._within(table, folds[calibration]))
+        evaluated = main + expansion
+        evaluated_categories = [*main_categories[ev], *(pair["category"] for pair in expansion)]
+        scored = evaluated + [pairs[i] for i in cal]
+        _, vectors, a, b = q4._pair_feature_matrix(features, scored)
+        extra = slice(len(main), len(evaluated))
+        # Main and calibration pairs keep their frozen scores, as in Q8; expansion pairs are scored from features.
+        raw = np.concatenate((table.score[ev], q3_gate._cosines(vectors, a[extra], b[extra]), table.score[cal]))
+        offsets = category_offsets(table, q6._within(table, sorted(train)))
+        c1 = apply_offsets(raw, [*evaluated_categories, *main_categories[cal]], offsets)
+
+        labelled = sorted(image for image in sides if image in features
+                          and plan["images"][image]["identity"] in train)
+        matrix = np.stack([q4._unit(features[image], image=image) for image in labelled])
+        means = flank_shortcut.side_means(matrix, [sides[i] for i in labelled],
+                                          [plan["images"][i]["identity"] for i in labelled])
+        u = flank_shortcut.side_direction(means)
+        erasure = q3_gate._cosines(flank_shortcut.project(vectors, u), a, b)
+
+        scores = dict(zip(ERASURE_METHODS, (raw, c1, erasure)))
+        split = len(evaluated)
+        evaluation_scores = {m: s[:split] for m, s in scores.items()}
+        rotations.append((table.same[cal], {m: s[split:] for m, s in scores.items()}, main, main_categories[ev],
+                          {m: s[:len(main)] for m, s in evaluation_scores.items()}))
+        population.extend(evaluated)
+        categories.extend(evaluated_categories)
+        for method, values in evaluation_scores.items():
+            pooled[method].append(values)
+        diagnostics.append({"rotation": j, "direction_images": len(labelled),
+                            "direction_identities": len({plan["images"][i]["identity"] for i in labelled}),
+                            "evaluation_identities": len(folds[j]), "main_pairs": len(main),
+                            "expansion_pairs": len(expansion), "c1_offsets": offsets})
+
+    scores = {method: np.concatenate(columns) for method, columns in pooled.items()}
+    bonus = flank_shortcut.paired_rank_contrasts(population, categories, scores, "raw")
+    decision = decision_endpoint(rotations)
+    return {"bonus_endpoint": bonus, "decision_endpoint": decision, "rotations": diagnostics,
+            "outcome": erasure_outcome(decision)}
