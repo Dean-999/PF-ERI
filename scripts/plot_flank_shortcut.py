@@ -95,6 +95,88 @@ def decomposition_figure(report_path: Path, output_dir: Path) -> list[Path]:
     return outputs
 
 
+def _rank(entry):
+    return entry["cross_flank_identity"]["point"], entry["flank_among_strangers"]["point"], entry["shortcut"]["point"]
+
+
+def plane_figure(output_dir: Path) -> list[Path]:
+    """Every matcher, species and correction on the plane of bonus against cross-flank identity (T1 contours).
+
+    Drawn only from saved reports: law.json, holdout_erasure.json, side_axis.json and the Q8 reports.
+    """
+    from statistics import NormalDist
+
+    normal = NormalDist()
+    law = json.loads((output_dir / "law.json").read_bytes())["rows"]
+    rows = {**law["discovery"], **law["test"]}
+    holdout = json.loads((output_dir / "holdout_erasure.json").read_bytes())["rank_contrasts"]["methods"]
+    leopard = json.loads((output_dir / "side_axis.json").read_bytes())["part_a"][
+        "own_species_cross_fitted_leopard"]["contrasts"]["methods"]
+    q8_dir = ROOT / "outputs/m2/q8"
+    q8 = json.loads((q8_dir / "report.json").read_bytes())["bonus_endpoint"]["methods"]
+    q8_erasure = json.loads((q8_dir / "erasure.json").read_bytes())["bonus_endpoint"]["methods"]
+
+    figure, axes = plt.subplots(1, 2, figsize=(7.2, 4.6), sharey=True, constrained_layout=True)
+    x_range, y_range = (0.40, 0.80), (0.60, 0.92)
+    grid_x, grid_y = np.meshgrid(np.linspace(*x_range, 200), np.linspace(*y_range, 200))
+    phi = np.vectorize(lambda x, y: normal.cdf(normal.inv_cdf(y) - normal.inv_cdf(x)))(grid_x, grid_y)
+    for axis in axes:
+        axis.contourf(grid_x, grid_y, phi, levels=[0, 0.5], colors=["#f2e6e6"])
+        lines = axis.contour(grid_x, grid_y, phi, levels=[0.4, 0.6, 0.7, 0.8, 0.9], colors="#bbbbbb",
+                             linewidths=0.6)
+        axis.clabel(lines, levels=[0.6, 0.7, 0.8, 0.9], fmt=lambda v: f"Φ = {v:.1f}", fontsize=6)
+        axis.contour(grid_x, grid_y, phi, levels=[0.5], colors="black", linewidths=1.0, linestyles="--")
+        axis.text(0.745, 0.765, "Φ = 0.5 (chance)", rotation=45, rotation_mode="anchor", fontsize=6.5,
+                  ha="center", va="bottom")
+        axis.text(0.785, 0.615, "cross-flank matching\nbelow chance", fontsize=6.5, ha="right", va="bottom",
+                  color="#8c4a4a")
+        axis.set_xlim(*x_range)
+        axis.set_ylim(*y_range)
+        axis.set_xlabel("Flank bonus among strangers, P(DS > DO)")
+    axes[0].set_ylabel("Cross-flank identity signal, P(SO > DO)")
+
+    points = (("MiewID S1 FIT", "Lynx, MiewID", "o", "#7570b3"), ("MiewID S1 TUNE", None, "s", "#7570b3"),
+              ("Leopard MiewID", "Leopard, MiewID", "D", "#d95f02"),
+              ("MegaDescriptor S1 FIT", "Lynx, MegaDescriptor", "o", "#1b7837"),
+              ("MegaDescriptor S1 TUNE", None, "s", "#1b7837"),
+              ("DINOv2 FIT", "Lynx, DINOv2-S", "o", "#999999"), ("DINOv2 TUNE", None, "s", "#999999"))
+    for name, label, marker, colour in points:
+        row = rows[name]
+        axes[0].plot(row["flank_among_strangers"], row["cross_flank_identity"], marker, color=colour,
+                     markersize=6, label=label, linestyle="none")
+    axes[0].legend(fontsize=6.5, frameon=False, loc="upper left", bbox_to_anchor=(0, -0.16), ncol=2)
+    axes[0].set_title("A  Matchers and species", loc="left", fontsize=8.5)
+
+    def arrow(axis, start, end, colour, label, marker="o"):
+        (y0, x0, _), (y1, x1, _) = _rank(start), _rank(end)
+        axis.annotate("", xy=(x1, y1), xytext=(x0, y0),
+                      arrowprops={"arrowstyle": "-|>", "color": colour, "linewidth": 1.2, "shrinkA": 3, "shrinkB": 3})
+        axis.plot(x1, y1, marker, color=colour, markersize=5, label=label)
+
+    axes[1].plot(_rank(q8["raw"])[1], _rank(q8["raw"])[0], "o", color="black", markersize=6,
+                 label="Raw MiewID, development folds")
+    arrow(axes[1], q8["raw"], q8["residual"], "#999999", "Triplet-only adapter")
+    arrow(axes[1], q8["raw"], q8["c1"], "#e6ab02", "Flank-aware thresholds")
+    arrow(axes[1], q8["raw"], q8["c2"], "#7570b3", "Rank-parity adapter (trained)")
+    arrow(axes[1], q8["raw"], q8_erasure["erasure"], "#1b7837", "Erasure, development folds (no training)")
+    axes[1].plot(_rank(holdout["raw"])[1], _rank(holdout["raw"])[0], "^", color="black", markersize=6,
+                 label="Raw MiewID, held-out lynx")
+    arrow(axes[1], holdout["raw"], holdout["erasure"], "#1b7837", "Erasure, held-out lynx", "^")
+    axes[1].plot(_rank(leopard["raw"])[1], _rank(leopard["raw"])[0], "D", color="#d95f02", markersize=5,
+                 label="Raw MiewID, leopard")
+    arrow(axes[1], leopard["raw"], leopard["erased"], "#1b7837", "Erasure, leopard (cross-fitted)", "D")
+    handles, labels = axes[1].get_legend_handles_labels()
+    keep = [(h, l) for h, l in zip(handles, labels) if l and not l.startswith("_")]
+    axes[1].legend(*zip(*keep), fontsize=6.2, frameon=False, loc="upper left", bbox_to_anchor=(0, -0.16), ncol=2)
+    axes[1].set_title("B  Corrections of MiewID", loc="left", fontsize=8.5)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    outputs = [output_dir / "plane_figure.pdf", output_dir / "plane_figure.png"]
+    for path in outputs:
+        figure.savefig(path, dpi=300, metadata={"CreationDate": None} if path.suffix == ".pdf" else None)
+    return outputs
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scores", type=Path, default=ROOT / "outputs/m2/pair_scoring/scores.json")
@@ -104,9 +186,15 @@ def main(argv=None) -> int:
     parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/m2/flank_shortcut")
     parser.add_argument("--decomposition", action="store_true",
                         help="draw the identity-by-flank decomposition figure from decomposition.json")
+    parser.add_argument("--plane", action="store_true",
+                        help="draw the bonus against cross-flank identity plane from the saved reports")
     args = parser.parse_args(argv)
     plt.rcParams.update({"font.family": "sans-serif", "font.size": 9, "axes.spines.top": False,
                          "axes.spines.right": False, "pdf.fonttype": 42})
+    if args.plane:
+        outputs = plane_figure(args.output_dir)
+        print(json.dumps({"figures": [str(path) for path in outputs]}))
+        return 0
     if args.decomposition:
         outputs = decomposition_figure(args.output_dir / "decomposition.json", args.output_dir)
         print(json.dumps({"figures": [str(path) for path in outputs]}))

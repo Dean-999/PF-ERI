@@ -107,7 +107,14 @@ The same cancellation holds at the level of ranks. If the four cells' scores wer
   \Psi^{-1}(\Phi) = \Psi^{-1}\bigl(P(\text{SO} > \text{DO})\bigr) - \Psi^{-1}\bigl(P(\text{DS} > \text{DO})\bigr),
   \label{eq:law}
 \end{equation}
-with $\Psi$ the standard normal distribution function. We noticed this relation on five conditions and then tested it, as a post-hoc but prespecified check, on 18 others: human labels, different traps, DINOv2, skeleton sides for both matchers, and every correction in this study. Equation~\ref{eq:law} predicted $\Phi$ within 0.023 on all 18, over observed values from 0.42 to 0.75, and within 0.02 on 16. It slightly overpredicts for corrections that lift $\Phi$ above 0.65, and the cell variances are not equal (for MiewID on FIT the stranger cells have standard deviations 0.069 and 0.086), so we treat it as an approximate law. A linear version fits equally well near 0.5 but misses the leopards by 0.049, against 0.007. The law states the failure in two numbers: cross-flank matching is at chance exactly when the bonus equals the cross-flank identity signal, and any correction must move a matcher along the plane they span.
+with $\Psi$ the standard normal distribution function. We noticed this relation on five conditions and then tested it, as a post-hoc but prespecified check, on 18 others: human labels, different traps, DINOv2, skeleton sides for both matchers, and every correction in this study. Equation~\ref{eq:law} predicted $\Phi$ within 0.023 on all 18, over observed values from 0.42 to 0.75, and within 0.02 on 16. It slightly overpredicts for corrections that lift $\Phi$ above 0.65, and the cell variances are not equal (for MiewID on FIT the stranger cells have standard deviations 0.069 and 0.086), so we treat it as an approximate law. A linear version fits equally well near 0.5 but misses the leopards by 0.049, against 0.007. The law states the failure in two numbers: cross-flank matching is at chance exactly when the bonus equals the cross-flank identity signal, and any correction must move a matcher along the plane they span (Figure~\ref{fig:plane}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{plane_figure.pdf}
+  \caption{Every matcher, species and correction on one plane. Contours give $\Phi$ predicted by Equation~\ref{eq:law}; on the dashed line cross-flank matching is at chance, and the shaded region lies below it. (A) MiewID places lynx on the chance line (circles FIT, squares TUNE); leopards lie far above it because their cross-flank identity signal is larger; MegaDescriptor and DINOv2-S show little or no bonus. (B) Corrections of MiewID on the development folds, on held-out lynx and on leopards. The triplet-only adapter moves the matcher onto the chance line; flank-aware thresholds, the rank-parity adapter and side-direction erasure move it away, and erasure does so without training on every population.}
+  \label{fig:plane}
+\end{figure}
 
 \begin{figure}[t]
   \centering
