@@ -436,6 +436,8 @@ The claim needs the same outcome on FIT and TUNE. Different-trap pairs are repor
 
 **Reading.** Descriptive only; no rule. It quantifies, in a catalogue rather than in sampled pairs, how far automated counts merge animals and whether the flank bonus drives those merges. Official identities are the reference and contain a few errors (Q1 audit), which is reported. HOLDOUT is not read.
 
+*Closed 2026-11-26:* descriptive result recorded (results record).
+
 **Compute.** Cached features only; minutes on CPU. Implemented as `scripts/flank_shortcut.py --catalogue` after the erasure analysis.
 
 ## Q8: removing the flank bonus (designed 2026-11-25, revised after an independent design review the same day; authorized by the owner 2026-11-25)
