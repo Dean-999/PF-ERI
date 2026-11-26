@@ -907,6 +907,118 @@ def retrieval(args, parser) -> int:
     return 0
 
 
+def holdout_erasure(args, parser) -> int:
+    """One held-out check of the erasure (PRD, held-out check, budget and label-free; H). Run once."""
+    import glob
+
+    import numpy as np
+
+    from pferi import q8_bonus
+    from pferi.q2_gate import THRESHOLD
+
+    output = DEFAULT_OUTPUT.parent / "holdout_erasure.json"
+    marker = DEFAULT_OUTPUT.parent / "holdout_erasure.started"
+    if os.path.lexists(output) or os.path.lexists(marker):
+        parser.error(f"the held-out check has already been started or run: {marker}")
+    # One run only: the marker is created exclusively before any input, HOLDOUT included, is read.
+    with open(marker, "x") as handle:
+        handle.write(datetime.now(timezone.utc).isoformat(timespec="seconds") + "\n")
+    paths = {"scores": args.scores, "predictions": args.predictions,
+             "plan": ROOT / "outputs/m2/pair_scoring/plan.json",
+             "labels": ROOT / "local_data/annotations/image_attributes/private/collected/labels.json"}
+    raw = {name: path.read_bytes() for name, path in paths.items()}
+    # Inputs must be byte-identical to those of the frozen development analyses (decomposition and erasure).
+    frozen = {"scores": "72b3b1059af362310fb6c84006bdefb0831232cc8c34690c161c7585cecd9bf3",
+              "predictions": "408e37ca6dcc52ec0c3b7093c9db6e10516f9718bdff13c882d1bfe3c738b525",
+              "plan": "04d5fadae150094d835f81a6c2e930b6e5b328e861670f36dd335d2344743000",
+              "labels": "6e37667233bea61350c09f13c8599f33d50609b043bf1be875ff0ecb4add9782"}
+    changed = [name for name in frozen if hashlib.sha256(raw[name]).hexdigest() != frozen[name]]
+    if changed:
+        parser.error(f"inputs differ from the frozen development analyses: {changed}")
+    frozen_shards = json.loads((DEFAULT_OUTPUT.parent / "erasure.json").read_bytes())[
+        "provenance"]["inputs"]["MiewID_features"]["sha256_by_shard"]
+    docs = {name: json.loads(content) for name, content in raw.items()}
+    plan = docs["plan"]["images"]
+    human = {image: label["side"] for image, label in docs["labels"]["labels"].items()
+             if label["side"] in ("LEFT", "RIGHT")}
+    vectors, hashes = {}, {}
+    for shard in sorted(glob.glob(str(ROOT / "outputs/m2/pair_scoring/features/features_*.npz"))):
+        hashes[os.path.relpath(shard, ROOT)] = hashlib.sha256(Path(shard).read_bytes()).hexdigest()
+        with np.load(shard, allow_pickle=False) as stored:
+            ids, array = stored["image_ids"].tolist(), stored["miewid"]
+            for index, image in enumerate(ids):
+                vector = array[index].astype(np.float64)
+                vectors[image] = vector / np.linalg.norm(vector)
+
+    if hashes != frozen_shards:
+        parser.error("MiewID feature shards differ from those of the frozen erasure analysis")
+    # Direction and threshold are fixed from FIT and TUNE before any HOLDOUT score is computed.
+    labelled = sorted(i for i in human if plan[i]["role"] in ROLES)
+    if len(labelled) != 817:
+        parser.error(f"expected the frozen 817 labelled FIT and TUNE images, found {len(labelled)}")
+    u = flank_shortcut.side_direction(flank_shortcut.side_means(
+        np.stack([vectors[i] for i in labelled]), [human[i] for i in labelled],
+        [plan[i]["identity"] for i in labelled]))
+
+    def scored(pairs, erased):
+        keys = sorted({p[k] for p in pairs for k in ("image_a", "image_b")})
+        row = {key: position for position, key in enumerate(keys)}
+        matrix = np.stack([vectors[key] for key in keys])
+        if erased:
+            matrix = flank_shortcut.project(matrix, u)
+        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+        if not (np.isfinite(matrix).all() and (norms > 0).all()):
+            raise ValueError("an embedding is zero or undefined after projection; no score can be computed")
+        unit = matrix / norms
+        a = np.array([row[p["image_a"]] for p in pairs])
+        b = np.array([row[p["image_b"]] for p in pairs])
+        return np.einsum("ij,ij->i", unit[a], unit[b])
+
+    development = [p for p in docs["scores"]["pairs"] if p["role"] in ROLES]
+    holdout = [p for p in docs["scores"]["pairs"] if p["role"] == "HOLDOUT"]
+    if len(holdout) != 21752 or any(plan[p[k]]["role"] != "HOLDOUT" for p in holdout for k in ("image_a", "image_b")):
+        parser.error("HOLDOUT main pairs differ from the frozen population of 21,752 pairs")
+    if any(plan[p[k]]["role"] not in ROLES for p in development for k in ("image_a", "image_b")):
+        parser.error("a development pair has an endpoint outside FIT and TUNE")
+    same_development = np.array([p["pair_class"] == flank_shortcut.SAME_IDENTITY for p in development])
+    calibration = {"raw": np.array([p["score"] for p in development]), "erasure": scored(development, True)}
+    if not all(np.isfinite(column).all() for column in calibration.values()):
+        raise ValueError("calibration scores must be finite")
+    s1 = {r["image_id"]: r for r in docs["predictions"]["predictions"]}
+    categories = flank_shortcut.most_probable_categories(holdout, s1)
+    evaluation = {"raw": np.array([p["score"] for p in holdout]), "erasure": scored(holdout, True)}
+    if not np.allclose(evaluation["raw"], scored(holdout, False), atol=1e-9):
+        raise ValueError("cached HOLDOUT scores differ from the cosine of cached features")
+    decision = q8_bonus.decision_endpoint([(same_development, calibration, holdout, categories, evaluation)],
+                                          fixed_thresholds={"raw": THRESHOLD})
+    rank = flank_shortcut.paired_rank_contrasts(holdout, categories, evaluation, "raw")
+    overall = decision["difference_from_raw"]["erasure"]["overall"]
+    fmr, recall = overall["fmr"]["interval_95"], overall["recall"]["interval_95"]
+    outcome = ("HOLDOUT_GAIN" if fmr is not None and fmr[1] < 0 and recall is not None
+               and recall[0] >= -q8_bonus.MARGIN else "HOLDOUT_NO_GAIN")
+    payload = {"schema_version": "pferi.flank_holdout_erasure.1", "method_version": METHOD_VERSION,
+               "direction_images": len(labelled), "frozen_threshold": THRESHOLD, "decision_endpoint": decision,
+               "rank_contrasts": rank, "outcome": outcome, "feature_shard_sha256": hashes}
+    _report("holdout_erasure.json", payload, paths, raw, parser)
+
+    def short(entry):
+        if entry is None or entry["point"] is None:
+            return "undefined"
+        interval = entry["interval_95"]
+        return f"{entry['point']:.3f} [{interval[0]:.3f}, {interval[1]:.3f}]"
+
+    for method in ("raw", "erasure"):
+        print(method, "P(DS > DO)", short(rank["methods"][method]["flank_among_strangers"]),
+              "Phi", short(rank["methods"][method]["shortcut"]))
+        for group in ("overall", *flank_shortcut.CATEGORIES):
+            print("   ", group, "FMR", short(decision["methods"][method][group]["fmr"]),
+                  "change", short(decision["difference_from_raw"][method][group]["fmr"]),
+                  "| recall", short(decision["methods"][method][group]["recall"]),
+                  "change", short(decision["difference_from_raw"][method][group]["recall"]))
+    print("thresholds", decision["rotations"][0]["thresholds"], "outcome", outcome)
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scores", type=Path, default=DEFAULT_SCORES)
@@ -930,7 +1042,11 @@ def main(argv=None) -> int:
     parser.add_argument("--side-axis", action="store_true",
                         help="side axis across species and bonus geometry, writing side_axis.json")
     parser.add_argument("--retrieval", action="store_true", help="ranked retrieval, writing retrieval.json")
+    parser.add_argument("--holdout-erasure", action="store_true",
+                        help="one held-out check of the erasure, writing holdout_erasure.json (run once)")
     args = parser.parse_args(argv)
+    if args.holdout_erasure:
+        return holdout_erasure(args, parser)
     if args.retrieval:
         return retrieval(args, parser)
     if args.side_axis:

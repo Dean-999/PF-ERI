@@ -175,7 +175,8 @@ def matched_threshold(scores, same, target_recall) -> float:
     return float(np.partition(positive, n - k)[n - k])
 
 
-def decision_endpoint(rotations, *, seed=p1_check.DEFAULT_SEED, replicates=p1_check.DEFAULT_REPLICATES):
+def decision_endpoint(rotations, *, seed=p1_check.DEFAULT_SEED, replicates=p1_check.DEFAULT_REPLICATES,
+                      fixed_thresholds=None):
     """Pool fixed evaluation decisions and bootstrap paired identity differences.
 
     Each rotation supplies calibration labels and scores, then evaluation pairs,
@@ -190,6 +191,7 @@ def decision_endpoint(rotations, *, seed=p1_check.DEFAULT_SEED, replicates=p1_ch
             raise ValueError("Q8 calibration fold has no same-identity main pairs")
         target = float((np.asarray(calibration["raw"])[same] >= q2_gate.THRESHOLD).mean())
         thresholds = {method: matched_threshold(calibration[method], same, target) for method in methods}
+        thresholds.update(fixed_thresholds or {})  # e.g. the frozen raw threshold, not re-matched
         pairs.extend(evaluation)
         categories.extend(relation)
         proposals.append(np.stack([np.asarray(scores[m]) >= thresholds[m] for m in methods]))
@@ -378,10 +380,11 @@ def erasure_outcome(decision) -> str:
     return "NO_DECISION_GAIN"
 
 
-def run_erasure(data, groups, sides):
+def run_erasure(data, groups, sides, *, choose=None, replicates=p1_check.DEFAULT_REPLICATES):
     """Q8's rotations, population and decision endpoint for raw, C1 and side-direction erasure (no training).
 
-    sides maps human-labelled images to LEFT or RIGHT; each rotation's direction uses fitting-fold identities only.
+    sides maps labelled images to LEFT or RIGHT; each rotation's direction uses fitting-fold identities only.
+    choose(j, candidates) may return the subset of candidate fitting identities whose labels are used (label budget).
     """
     plan, features, records, pairs, table = data
     q6._require_development(plan["images"], pairs)
@@ -414,6 +417,9 @@ def run_erasure(data, groups, sides):
 
         labelled = sorted(image for image in sides if image in features
                           and plan["images"][image]["identity"] in train)
+        if choose is not None:
+            chosen = set(choose(j, sorted({plan["images"][i]["identity"] for i in labelled})))
+            labelled = [image for image in labelled if plan["images"][image]["identity"] in chosen]
         matrix = np.stack([q4._unit(features[image], image=image) for image in labelled])
         means = flank_shortcut.side_means(matrix, [sides[i] for i in labelled],
                                           [plan["images"][i]["identity"] for i in labelled])
@@ -435,7 +441,43 @@ def run_erasure(data, groups, sides):
                             "expansion_pairs": len(expansion), "c1_offsets": offsets})
 
     scores = {method: np.concatenate(columns) for method, columns in pooled.items()}
-    bonus = flank_shortcut.paired_rank_contrasts(population, categories, scores, "raw")
-    decision = decision_endpoint(rotations)
+    bonus = flank_shortcut.paired_rank_contrasts(population, categories, scores, "raw", replicates=replicates)
+    decision = decision_endpoint(rotations, replicates=replicates)
     return {"bonus_endpoint": bonus, "decision_endpoint": decision, "rotations": diagnostics,
             "outcome": erasure_outcome(decision)}
+
+
+BUDGETS = (5, 10, 25, 50)
+BUDGET_DRAWS = 20
+BUDGET_SEED = 20261132
+
+
+def erasure_budget(data, groups, sides, skeleton_sides):
+    """Label budget (descriptive point estimates over seeded draws) and the label-free direction (PRD, B and L)."""
+    budget = {}
+    for k in BUDGETS:
+        draws = []
+        for r in range(BUDGET_DRAWS):
+            def choose(j, candidates, r=r, k=k):
+                if len(candidates) < k:
+                    raise ValueError(f"rotation {j} has {len(candidates)} labelled fitting identities, fewer than {k}")
+                rng = np.random.default_rng(BUDGET_SEED + 100 * r + j)
+                return rng.choice(candidates, size=k, replace=False).tolist()
+
+            result = run_erasure(data, groups, sides, choose=choose, replicates=1)
+            change = result["decision_endpoint"]["difference_from_raw"]["erasure"]["overall"]
+            draws.append({"flank": result["bonus_endpoint"]["methods"]["erasure"][BONUS]["point"],
+                          "fmr_change": change["fmr"]["point"], "recall_change": change["recall"]["point"],
+                          "direction_identities": [d["direction_identities"] for d in result["rotations"]]})
+        summary = {}
+        for key in ("flank", "fmr_change", "recall_change"):
+            values = np.array([d[key] for d in draws])
+            summary[key] = {"median": float(np.median(values)),
+                            "p10_p90": [float(v) for v in np.percentile(values, [10, 90])]}
+        summary["draws_in_gain_direction"] = int(sum(d["fmr_change"] < 0 and d["recall_change"] >= -MARGIN
+                                                     for d in draws))
+        budget[k] = {"draws": draws, "summary": summary}
+    label_free = run_erasure(data, groups, skeleton_sides)
+    label_free["outcome"] = ("LABEL_FREE_GAIN" if label_free["outcome"] == "ERASURE_DECISION_GAIN"
+                             else "NO_LABEL_FREE_GAIN")
+    return {"budget": budget, "label_free": label_free}

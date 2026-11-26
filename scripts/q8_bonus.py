@@ -121,21 +121,76 @@ def _erasure(args, parser) -> int:
     return 0
 
 
+def _erasure_budget(args, parser) -> int:
+    """Label budget and label-free direction for the erasure (PRD, held-out check, budget and label-free; B, L)."""
+    import json
+
+    from pferi import side_estimator
+    from pferi.data.core import image_id
+    from pferi.data.image_attributes import _read_provider
+
+    output = args.output_dir / "erasure_budget.json"
+    if os.path.lexists(output):
+        parser.error(f"refusing to overwrite {output}")
+    started = time.perf_counter()
+    data, groups, inputs = q5_cli.load_inputs(args)
+    raw_labels, raw_provider = args.labels.read_bytes(), args.provider.read_bytes()
+    inputs["labels"] = {"path": str(args.labels.resolve()), "sha256": q3_cli._sha256_bytes(raw_labels)}
+    inputs["provider"] = {"path": str(args.provider.resolve()), "sha256": q3_cli._sha256_bytes(raw_provider)}
+    if inputs["provider"]["sha256"] != json.loads(args.plan.read_bytes())["inputs"]["metadata_csv"]["sha256"]:
+        parser.error("provider table differs from the metadata table bound by the pair plan")
+    sides = {image: label["side"] for image, label in json.loads(raw_labels)["labels"].items()
+             if label["side"] in ("LEFT", "RIGHT")}
+    skeleton = {}
+    for row in _read_provider(args.provider):
+        side = side_estimator.pose_side(side_estimator.parse_pose(row["pose"]))
+        if side is not None:
+            skeleton[image_id(row["path"])] = side
+    evaluation_started = time.perf_counter()
+    result = q8.erasure_budget(data, groups, sides, skeleton)
+    config = {"budgets": q8.BUDGETS, "draws": q8.BUDGET_DRAWS, "budget_seed": q8.BUDGET_SEED,
+              "draw_seed_rule": "budget_seed + 100*r + j", "fold_seed": q6.SEED,
+              "expansion_seed": q8.EXPANSION_SEED, "bootstrap_seed": p1_check.DEFAULT_SEED,
+              "label_free_replicates": p1_check.DEFAULT_REPLICATES}
+    provenance = q3_cli._provenance(inputs, config, SCHEMA + ".erasure_budget",
+                                    time.perf_counter() - evaluation_started, started)
+    for filename in ("scripts/q8_bonus.py", "src/pferi/q8_bonus.py", "src/pferi/flank_shortcut.py",
+                     "src/pferi/side_estimator.py"):
+        provenance["source_sha256"][filename] = q3_cli._sha256_file(ROOT / filename)
+    q3_cli._write_new(output, q2_gate._clean({**result, "config": config, "provenance": provenance}))
+    for k, entry in result["budget"].items():
+        s = entry["summary"]
+        print(f"k={k}", {key: s[key] for key in ("flank", "fmr_change", "recall_change")},
+              "gain-direction draws", s["draws_in_gain_direction"], "/", q8.BUDGET_DRAWS)
+    free = result["label_free"]
+    change = free["decision_endpoint"]["difference_from_raw"]["erasure"]
+    print("label-free P(DS > DO)", free["bonus_endpoint"]["methods"]["erasure"][q8.BONUS],
+          "overall FMR change", change["overall"]["fmr"], "recall change", change["overall"]["recall"],
+          "SAME_FLANK FMR change", change["SAME_FLANK"]["fmr"], free["outcome"])
+    print(f"Wrote {output}")
+    return 0
+
+
 def main(argv=None) -> int:
     """Parse the owner-local command, write one report and print its main results."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run")
     erasure = commands.add_parser("erasure", help="side-direction erasure in Q8's design (no training)")
-    for command in (run, erasure):
+    budget = commands.add_parser("erasure-budget", help="erasure label budget and label-free direction (no training)")
+    for command in (run, erasure, budget):
         for option in ("plan", "scores", "features", "predictions", "out_of_fold", "catalog"):
             command.add_argument("--" + option.replace("_", "-"), type=Path,
                                  default=getattr(q3_cli, "DEFAULT_" + option.upper()))
         command.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
-    erasure.add_argument("--labels", type=Path, default=q3_cli.DEFAULT_LABELS)
+    for command in (erasure, budget):
+        command.add_argument("--labels", type=Path, default=q3_cli.DEFAULT_LABELS)
+    budget.add_argument("--provider", type=Path, default=ROOT / "local_data/czechlynx/czechlynx_real.csv")
     args = parser.parse_args(argv)
     if args.command == "erasure":
         return _erasure(args, parser)
+    if args.command == "erasure-budget":
+        return _erasure_budget(args, parser)
 
     output = args.output_dir / "report.json"
     if os.path.lexists(output):

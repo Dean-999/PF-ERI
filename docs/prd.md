@@ -327,6 +327,27 @@ The side-direction erasure removed most of the bonus at the rank level without t
 
 **Compute.** Cached features, minutes on CPU. D is implemented in `src/pferi/q8_bonus.py` and `scripts/q8_bonus.py erasure` (writing `outputs/m2/q8/erasure.json`). R is `scripts/flank_shortcut.py --retrieval` (writing `outputs/m2/flank_shortcut/retrieval.json`).
 
+## Erasure: held-out check, label budget and label-free direction (designed and authorized by the owner 2026-11-26, frozen before computation)
+
+Erasure met the decision-gain rule on development identities (results record). Three questions decide how far that can be claimed.
+
+**H. One held-out check (HOLDOUT is read once).** The 165 HOLDOUT identities have never been used to estimate a side direction or a threshold for erasure. They have, however, been read by Q1, Q2 and the linear head's evaluation, so this is a check on identities that are new to the method, not an independent confirmation. Everything below is fixed before HOLDOUT is read, and the run happens once.
+- *Direction.* The identity-weighted LEFT minus RIGHT mean difference over all 817 human-labelled FIT and TUNE images with side LEFT or RIGHT.
+- *Thresholds.* Raw uses the frozen 0.2246. Erasure uses the threshold that gives, on the pooled FIT and TUNE main pairs scored with the same direction, the same-identity recall that raw reaches there at 0.2246 (Q8's matched_threshold). No HOLDOUT score sets anything.
+- *Population.* The 21,752 HOLDOUT main pairs, with the adopted S1 categories, as in Q1.
+- *Endpoints.* Overall and per-category false-merge rate and recall for raw and erasure, with paired identity-bootstrap differences erasure − raw (2,000 replicates, seed 20261112). The four rank contrasts, with differences, are also reported.
+- *Rule (frozen).* HOLDOUT_GAIN when the overall false-merge difference interval lies below 0 and the overall recall difference interval has a lower bound of at least −0.02; HOLDOUT_NO_GAIN otherwise. Category shifts are reported either way.
+
+**B. Label budget (development, Q8's design).** In every rotation the direction is estimated from the human-labelled images of k randomly chosen fitting-fold identities with at least one labelled LEFT or RIGHT image, for k in {5, 10, 25, 50}. There are 20 seeded draws per k (seed 20261132; draw r of rotation j uses seed + 100r + j), and the full budget is the D analysis. For each k the report gives the median and the 10th and 90th percentiles over draws of the point estimates of P(DS > DO) and of the overall false-merge and recall changes, and the number of draws whose point changes satisfy the D rule's direction (false-merge change < 0, recall change ≥ −0.02). The analysis is descriptive: no rule, no interval per draw.
+
+**L. Label-free direction (development, Q8's design).** The direction comes from skeleton sides (the matcher-independent rule of the decomposition section) of all planned fitting-fold images with cached features and a skeleton side, with no human label. Everything else is as in D, including the rule: LABEL_FREE_GAIN or NO_LABEL_FREE_GAIN.
+
+**What can change.** HOLDOUT_GAIN lets the manuscript state that the training-free correction lowered false merges on identities new to it. HOLDOUT_NO_GAIN removes erasure as a recommended correction from the manuscript, leaving it as a mechanism result. B and L describe how much supervision the correction needs; LABEL_FREE_GAIN lets the manuscript say it needs no manual side labels. No earlier disposition changes.
+
+*Closed 2026-11-26:* H HOLDOUT_GAIN, L LABEL_FREE_GAIN, B every draw in the gain direction (results record).
+
+**Compute.** Cached features, minutes on CPU. H is `scripts/flank_shortcut.py --holdout-erasure` (writing `outputs/m2/flank_shortcut/holdout_erasure.json`). B and L are `scripts/q8_bonus.py erasure-budget` (writing `outputs/m2/q8/erasure_budget.json`).
+
 ## Two formal results on the bonus (declared 2026-11-26 after the decomposition, second-matcher and Q8 results; authorized by the owner 2026-11-26)
 
 Both are post-hoc. They are labelled as such in the manuscript, and they change no earlier disposition.
