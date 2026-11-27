@@ -1,0 +1,22 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # CPU-only torch wheels; the optional extras let the torch, timm and transformers tests run instead of skipping.
+      - name: Install
+        run: >
+          python -m pip install
+          --extra-index-url https://download.pytorch.org/whl/cpu
+          -e ".[test,matcher,correspondence,local-matching,figures,local-markings]"
+      - name: Test
+        run: python -m pytest -q tests
