@@ -29,11 +29,12 @@ Active GitHub repository: [Dean-999/PF-ERI](https://github.com/Dean-999/PF-ERI).
 - `src/pferi/q1_decomposition.py` and `scripts/decompose_q1.py`: the Q1 failure decomposition.
 - `src/pferi/q2_gate.py`, `src/pferi/q2_learned.py`, `scripts/compare_gates.py` and `scripts/fit_q2_learned.py`: the Q2 gate comparison, learned gates and the P4 learning curve.
 - `src/pferi/pair_demo.py` and `scripts/demo_pair.py`: the pair demonstration (R3).
-- `src/pferi/flank_shortcut.py`, `scripts/flank_shortcut.py` and `scripts/plot_flank_shortcut.py`: the flank-shortcut statistic, its robustness analyses and figure.
+- `src/pferi/flank_shortcut.py`, `scripts/flank_shortcut.py` and `scripts/plot_flank_shortcut.py`: the flank-shortcut statistic, its robustness analyses and the manuscript figures.
 - `src/pferi/leopard_replication.py`, `src/pferi/melops_replication.py` and their scripts: second-species replications.
 - `src/pferi/q3_gate.py` and `scripts/q3_gate.py`: risk-controlled gate selection (Q3, Q3b).
 - `src/pferi/q4_rescoring.py` and `scripts/q4_rescoring.py`: flank-aware re-scoring heads (Q4); `src/pferi/q5_development.py` and `scripts/q5_development.py`: development partitions below the 5% limit (Q5).
 - `manuscript/`: the LaTeX manuscript draft (`tectonic main.tex`).
+- `scripts/build_review_archive.py`: the anonymous code-and-data archive for peer review, written to `outputs/submission/review_code_and_data.zip`.
 - `src/pferi/reproduction.py` and `scripts/reproduce.py`: the stage-wise reproduction checker (R6).
 - `configs/resources.yaml`: local resource locations.
 - `docs/`: [PRD](docs/prd.md), [result record](docs/results.md), [faculty and researcher feedback](docs/mentor_feedback.md), and `sources/` literature and migration ledgers.
