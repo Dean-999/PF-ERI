@@ -165,6 +165,31 @@ def test_paired_contrasts_detect_a_score_that_removes_the_flank_bonus():
     assert result["difference_from_reference"]["corrected"]["cross_flank_identity"]["point"] == 0.0
 
 
+def test_kept_draws_reproduce_the_reported_intervals_and_leave_the_result_unchanged():
+    rng = np.random.default_rng(2)
+    animals = [f"x{i}" for i in range(30)]
+    rows = []
+    for i, a in enumerate(animals):
+        b = animals[(i + 1) % 30]
+        rows += [(a, a, 0.7 + rng.normal(0, 0.1), "SAME_FLANK"), (a, a, 0.3 + rng.normal(0, 0.1), "OPPOSITE_FLANK"),
+                 (a, b, 0.3 + rng.normal(0, 0.1), "SAME_FLANK"), (a, b, 0.1 + rng.normal(0, 0.1), "OPPOSITE_FLANK")]
+    pairs, categories = build(rows)
+    raw = np.array([p["score"] for p in pairs])
+    scores = {"raw": raw, "shifted": raw - 0.1 * np.array([c == "SAME_FLANK" for c in categories])}
+    plain = paired_rank_contrasts(pairs, categories, scores, "raw", replicates=100)
+    kept = paired_rank_contrasts(pairs, categories, scores, "raw", replicates=100, keep_draws=True)
+    assert "draws" not in plain
+    assert {key: value for key, value in kept.items() if key != "draws"} == plain
+    for method, entries in kept["methods"].items():
+        for contrast, entry in entries.items():
+            draws = kept["draws"][method][contrast]
+            assert len(draws) == kept["defined_replicates"]
+            assert list(np.percentile(draws, (2.5, 97.5))) == pytest.approx(entry["interval_95"], abs=1e-12)
+    difference = kept["draws"]["shifted"]["flank_among_strangers"] - kept["draws"]["raw"]["flank_among_strangers"]
+    assert list(np.percentile(difference, (2.5, 97.5))) == pytest.approx(
+        kept["difference_from_reference"]["shifted"]["flank_among_strangers"]["interval_95"], abs=1e-12)
+
+
 def test_pose_side_reads_facing_direction_and_rejects_vertical_or_missing_axes():
     assert pose_side({"nose": (10.0, 50.0), "tailbase": (90.0, 55.0)}) == "LEFT"
     assert pose_side({"nose": (90.0, 50.0), "tailbase": (10.0, 40.0)}) == "RIGHT"

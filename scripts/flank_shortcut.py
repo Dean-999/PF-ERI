@@ -376,6 +376,104 @@ def erasure(args, parser) -> int:
     return 0
 
 
+def erasure_replicates(args, parser) -> int:
+    """Export the identity-bootstrap draws behind erasure.json (human side labels) for figures.
+
+    The draws are recomputed with the saved seed and replicate count; nothing is written unless every saved
+    point and 95% interval of the selected analyses is reproduced.
+    """
+    import glob
+
+    import numpy as np
+
+    output = DEFAULT_OUTPUT.parent / "erasure_replicates.npz"
+    if os.path.lexists(output):
+        parser.error(f"refusing to overwrite existing output: {output}")
+    paths = {"scores": args.scores, "predictions": args.predictions, "out_of_fold": args.out_of_fold,
+             "plan": ROOT / "outputs/m2/pair_scoring/plan.json",
+             "labels": ROOT / "local_data/annotations/image_attributes/private/collected/labels.json",
+             "erasure": DEFAULT_OUTPUT.parent / "erasure.json"}
+    raw = {name: path.read_bytes() for name, path in paths.items()}
+    docs = {name: json.loads(content) for name, content in raw.items()}
+    plan = docs["plan"]["images"]
+    saved = docs["erasure"]["analyses"]
+    s1_by_role = {"FIT": {r["image_id"]: r for r in docs["out_of_fold"]["predictions"]},
+                  "TUNE": {r["image_id"]: r for r in docs["predictions"]["predictions"]}}
+    human = {image: label["side"] for image, label in docs["labels"]["labels"].items()
+             if label["side"] in ("LEFT", "RIGHT")}
+
+    def load(pattern, key):
+        vectors, hashes = {}, {}
+        for shard in sorted(glob.glob(str(ROOT / pattern))):
+            hashes[os.path.relpath(shard, ROOT)] = hashlib.sha256(Path(shard).read_bytes()).hexdigest()
+            with np.load(shard, allow_pickle=False) as stored:
+                for image, vector in zip(stored["image_ids"].tolist(), stored[key].astype(np.float64)):
+                    vectors[image] = vector / np.linalg.norm(vector)
+        return vectors, hashes
+
+    matchers = {"MiewID": load("outputs/m2/pair_scoring/features/features_*.npz", "miewid"),
+                "MegaDescriptor": load("outputs/m2/second_matcher/features/shard_*.npz", "embeddings")}
+    arrays = {}
+    for matcher, (vectors, _) in matchers.items():
+        for direction_role, evaluation_role in (("FIT", "TUNE"), ("TUNE", "FIT")):
+            name = f"{matcher}_human_{direction_role}_to_{evaluation_role}"
+            reference = saved[name]["contrasts"]
+            pairs = [p for p in docs["scores"]["pairs"] if p["role"] == evaluation_role
+                     and p["image_a"] in vectors and p["image_b"] in vectors]
+            categories = flank_shortcut.most_probable_categories(pairs, s1_by_role[evaluation_role])
+            endpoints = sorted({p[key] for p in pairs for key in ("image_a", "image_b")})
+            row = {image: position for position, image in enumerate(endpoints)}
+            endpoint_matrix = np.stack([vectors[image] for image in endpoints])
+            labelled = sorted(image for image in human if image in plan and plan[image]["role"] == direction_role
+                              and image in vectors)
+            means = flank_shortcut.side_means(np.stack([vectors[image] for image in labelled]),
+                                              [human[image] for image in labelled],
+                                              [plan[image]["identity"] for image in labelled])
+            u = flank_shortcut.side_direction(means)
+            index_a = np.array([row[p["image_a"]] for p in pairs])
+            index_b = np.array([row[p["image_b"]] for p in pairs])
+
+            def cosines(projected):
+                unit = projected / np.linalg.norm(projected, axis=1, keepdims=True)
+                return np.einsum("ij,ij->i", unit[index_a], unit[index_b]).tolist()
+
+            columns = {"raw": cosines(endpoint_matrix)}
+            for strength in (1.0, 0.75, 0.5, 0.25):
+                columns[f"erased_{strength}"] = cosines(flank_shortcut.project(endpoint_matrix, u, strength))
+            contrasts = flank_shortcut.paired_rank_contrasts(
+                pairs, categories, columns, "raw", seed=reference["seed"], replicates=reference["replicates"],
+                keep_draws=True)
+            for section in ("methods", "difference_from_reference"):
+                for method, entries in reference[section].items():
+                    for contrast, expected in entries.items():
+                        observed = contrasts[section][method][contrast]
+                        if not (np.isclose(observed["point"], expected["point"], rtol=0, atol=1e-12)
+                                and np.allclose(observed["interval_95"], expected["interval_95"], rtol=0,
+                                                atol=1e-12)):
+                            parser.error(f"{name} {section} {method} {contrast} does not reproduce erasure.json: "
+                                         f"saved {expected}, recomputed {observed['point']}, "
+                                         f"{observed['interval_95']}")
+            for method, entries in contrasts["draws"].items():
+                for contrast, values in entries.items():
+                    arrays[f"{name}/{method}/{contrast}"] = values
+            print(f"PASS {name}: {contrasts['defined_replicates']} draws reproduce every saved point and interval")
+
+    inputs = {name: {"path": str(path.resolve()), "sha256": hashlib.sha256(raw[name]).hexdigest()}
+              for name, path in paths.items()}
+    for matcher, (_, hashes) in matchers.items():
+        inputs[f"{matcher}_features"] = {"sha256_by_shard": hashes}
+    provenance = {"schema_version": "pferi.flank_erasure_replicates.1", "method_version": METHOD_VERSION,
+                  "git_commit": _git("rev-parse", "HEAD").strip(),
+                  "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=normal")),
+                  "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                  "input_manifest_sha256": _digest(inputs), "inputs": inputs}
+    temporary = output.with_name(output.name + ".tmp.npz")
+    np.savez_compressed(temporary, provenance=np.array(json.dumps(provenance)), **arrays)
+    os.replace(temporary, output)
+    print(f"Wrote {output.relative_to(ROOT)}")
+    return 0
+
+
 def _report(name, payload, paths, raw, parser):
     output = DEFAULT_OUTPUT.parent / name
     if os.path.lexists(output):
@@ -1194,7 +1292,11 @@ def main(argv=None) -> int:
     parser.add_argument("--probe", action="store_true", help="strong linear side probe, writing probe.json")
     parser.add_argument("--cross-flank", action="store_true",
                         help="cross-flank retrieval, writing cross_flank.json")
+    parser.add_argument("--erasure-replicates", action="store_true",
+                        help="export the bootstrap draws behind erasure.json, writing erasure_replicates.npz")
     args = parser.parse_args(argv)
+    if args.erasure_replicates:
+        return erasure_replicates(args, parser)
     if args.cross_flank:
         return cross_flank(args, parser)
     if args.probe:

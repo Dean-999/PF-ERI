@@ -169,10 +169,12 @@ def decomposition(pairs: Sequence[Mapping[str, Any]], categories: Sequence[str],
 
 def paired_rank_contrasts(pairs: Sequence[Mapping[str, Any]], categories: Sequence[str],
                           scores: Mapping[str, Sequence[float]], reference: str, *,
-                          seed: int = DEFAULT_SEED, replicates: int = DEFAULT_REPLICATES) -> dict[str, Any]:
+                          seed: int = DEFAULT_SEED, replicates: int = DEFAULT_REPLICATES,
+                          keep_draws: bool = False) -> dict[str, Any]:
     """The rank contrasts of the decomposition for several scores of the same pairs, with shared bootstrap draws.
 
-    Returns each method's contrasts and each method's difference from the reference method.
+    Returns each method's contrasts and each method's difference from the reference method. With keep_draws the
+    result also holds "draws": each defined bootstrap draw as an array per method and contrast, in draw order.
     """
     if reference not in scores or len(categories) != len(pairs):
         raise ValueError("the reference must be scored and every pair needs a category")
@@ -233,9 +235,13 @@ def paired_rank_contrasts(pairs: Sequence[Mapping[str, Any]], categories: Sequen
     residual = {method: ({"point": share(point, method), "interval_95": interval(lambda d, m=method: share(d, m))}
                          if defined else None)
                 for method in values if method != reference}
-    return {"pairs": {name: int(mask.sum()) for name, mask in members.items()}, "identities": len(identities),
-            "replicates": replicates, "defined_replicates": len(draws), "seed": seed, "reference": reference,
-            "methods": methods, "difference_from_reference": differences, "residual_flank_share": residual}
+    result = {"pairs": {name: int(mask.sum()) for name, mask in members.items()}, "identities": len(identities),
+              "replicates": replicates, "defined_replicates": len(draws), "seed": seed, "reference": reference,
+              "methods": methods, "difference_from_reference": differences, "residual_flank_share": residual}
+    if keep_draws:
+        result["draws"] = {method: {name: np.array([d[method][name] for d in draws]) for name in RANK_CONTRASTS}
+                           for method in values}
+    return result
 
 
 def flank_point(pairs: Sequence[Mapping[str, Any]], categories: Sequence[str], scores: Sequence[float]) -> float:

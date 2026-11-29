@@ -416,7 +416,7 @@ The shortcut holds on held-out identities, with human instead of S1 categories, 
 
 **Descriptive comparison across the three species (not a frozen analysis).** Changing the flank lowered recognition from 0.91 to 0.53 for lynx (FIT), 0.97 to 0.78 for leopards and 0.75 to 0.55 for wrasse. Measured as the share of above-chance recognition that survives a flank change, (cross − 0.5) / (same − 0.5), this is 0.07 for lynx, 0.60 for leopards and 0.20 for wrasse. Only lynx reached chance level.
 
-**Figure.** The score distributions ([PDF](../outputs/m2/flank_shortcut/figure.pdf), [PNG](../outputs/m2/flank_shortcut/figure.png)) by identity and flank on FIT and TUNE are drawn by [the figure script](../scripts/plot_flank_shortcut.py) from the inputs of the flank-shortcut report. The same-lynx opposite-flank and different-lynx same-flank distributions nearly coincide.
+**Figure.** The score distributions ([PDF](../outputs/m2/flank_shortcut/figure2.pdf), [PNG](../outputs/m2/flank_shortcut/figure2.png)) by identity and flank on FIT and TUNE are drawn by [the figure script](../scripts/plot_flank_shortcut.py) from the inputs of the flank-shortcut report. The same-lynx opposite-flank and different-lynx same-flank distributions nearly coincide.
 
 Limits:
 - The primary result uses development roles; the held-out reading R1 came later, on an exposed role.
