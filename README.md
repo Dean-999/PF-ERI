@@ -34,7 +34,7 @@ Active GitHub repository: [Dean-999/PF-ERI](https://github.com/Dean-999/PF-ERI).
 - `src/pferi/q3_gate.py` and `scripts/q3_gate.py`: risk-controlled gate selection (Q3, Q3b).
 - `src/pferi/q4_rescoring.py` and `scripts/q4_rescoring.py`: flank-aware re-scoring heads (Q4); `src/pferi/q5_development.py` and `scripts/q5_development.py`: development partitions below the 5% limit (Q5).
 - `manuscript/`: the LaTeX manuscript draft (`tectonic main.tex`).
-- `scripts/build_review_archive.py`: the anonymous code-and-data archive for peer review, written to `outputs/submission/review_code_and_data.zip`.
+- `scripts/build_review_archive.py`: the anonymous code-and-data material for peer review, written to `outputs/submission/review_repository/` and shared with reviewers as an anonymised repository.
 - `src/pferi/reproduction.py` and `scripts/reproduce.py`: the stage-wise reproduction checker (R6).
 - `configs/resources.yaml`: local resource locations.
 - `docs/`: [PRD](docs/prd.md), [result record](docs/results.md), [faculty and researcher feedback](docs/mentor_feedback.md), and `sources/` literature and migration ledgers.

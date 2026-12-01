@@ -37,3 +37,17 @@ def test_an_npz_without_local_paths_is_copied_byte_for_byte(tmp_path):
     source = tmp_path / "shard.npz"
     np.savez(source, image_ids=np.array(["00001_lynx_001"]), miewid=np.ones((1, 4), dtype=np.float32))
     assert archive.npz_bytes("shard.npz", source) == source.read_bytes()
+
+
+
+def test_without_embeddings_leaves_out_every_embedding_file_and_keeps_the_rest(tmp_path, monkeypatch):
+    for pattern in archive.MEMBERS:
+        path = tmp_path / pattern.replace("**/", "").replace("*", "0")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+    monkeypatch.setattr(archive, "ROOT", tmp_path)
+    full = set(archive.members(include_embeddings=True))
+    slim = set(archive.members(include_embeddings=False))
+    embedding = {p for p in full if p.suffix == ".npz" and "features" in p.as_posix()}
+    assert len(embedding) == len(archive.EMBEDDINGS)
+    assert full - slim == embedding

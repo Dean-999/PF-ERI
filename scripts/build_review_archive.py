@@ -1,4 +1,4 @@
-"""Build the anonymous code-and-data archive uploaded for double-anonymous peer review.
+"""Build the anonymous code-and-data material shared with reviewers for double-anonymous peer review.
 
 The archive carries the analysis and figure code, the saved derived inputs (pair scores, side predictions, human
 side labels and frozen embeddings) and every saved result the manuscript reports. Absolute local paths in copied
@@ -16,7 +16,6 @@ import json
 import os
 import re
 import sys
-import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +23,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
-DEFAULT_OUTPUT = ROOT / "outputs/submission/review_code_and_data.zip"
+DEFAULT_OUTPUT = ROOT / "outputs/submission/review_repository"
 PROVIDER = ROOT / "local_data/czechlynx/czechlynx_real.csv"
 LABELS = "local_data/annotations/image_attributes/private/collected/labels.json"
 
@@ -48,6 +47,20 @@ MEMBERS = (
     "outputs/m2/q4/report.json", "outputs/m2/q6/decomposition.json", "outputs/m2/q8/*.json",
 )
 
+# Frozen embeddings (about 290 MB); --without-embeddings leaves them out to keep the shared material small.
+EMBEDDINGS = (
+    "outputs/m2/pair_scoring/features/features_*.npz", "outputs/m2/second_matcher/features/shard_*.npz",
+    "outputs/m2/leopard_replication/features.npz",
+)
+
+WITHOUT_EMBEDDINGS_NOTE = """\
+This review copy omits the frozen MiewID, DINOv2-S and MegaDescriptor embeddings (about 290 MB); they will
+be archived with the code on acceptance. Without them, the
+cancellation law (--law), the flank-aware thresholds (--threshold-bound) and the skeleton-side decomposition
+(--pose-decomposition) rerun from this archive. Every other analysis is provided as its saved result.
+
+"""
+
 # Research-plan sections, frozen before computation, that define the reported analyses.
 PROTOCOL_SECTIONS = (
     "## Flank shortcut", "## Identity-by-flank decomposition", "## Second re-identification matcher",
@@ -63,8 +76,9 @@ REPRODUCE = """\
 Code and data for peer review
 
 This archive holds the analysis code, the saved derived inputs and every saved result reported in the
-manuscript. It reruns all reported analyses from frozen embeddings and pair scores. Model inference and the
-Q8 adapter training are not rerun here; their scripts are included for inspection.
+manuscript. Its scripts rerun the reported analyses from frozen embeddings and pair scores, with the
+exceptions listed at the end. Model inference and the Q8 adapter training are not rerun here; their scripts
+are included for inspection.
 
 Contents
   src/pferi/                  analysis library
@@ -130,9 +144,11 @@ The Q8 adapters (q8_bonus.py run), Q4 and Q6 need model training and are provide
 """
 
 
-def members() -> list[Path]:
+def members(include_embeddings: bool) -> list[Path]:
     paths: set[Path] = set()
     for pattern in MEMBERS:
+        if not include_embeddings and pattern in EMBEDDINGS:
+            continue
         found = [Path(p) for p in glob.glob(str(ROOT / pattern), recursive=True) if Path(p).is_file()]
         if not found:
             raise SystemExit(f"no file matches {pattern}; restore the missing output before building")
@@ -198,39 +214,45 @@ def figure_sources() -> str:
     return "".join(f"{paths[image]}\n" for image in sorted(wanted))
 
 
-def build(output: Path) -> None:
+def build(output: Path, include_embeddings: bool) -> None:
+    """Write the anonymous material into a new folder, ready to publish as an anonymised repository."""
     if os.path.lexists(output):
         raise SystemExit(f"refusing to overwrite {output}; remove it first")
-    generated = {"REPRODUCE.txt": REPRODUCE, "analysis_protocol.txt": protocol_text(),
+    reproduce = REPRODUCE if include_embeddings else REPRODUCE.replace("\nContents\n", "\n" + WITHOUT_EMBEDDINGS_NOTE + "Contents\n", 1)
+    generated = {"REPRODUCE.txt": reproduce, "analysis_protocol.txt": protocol_text(),
                  "czechlynx_figure_sources.txt": figure_sources()}
-    output.parent.mkdir(parents=True, exist_ok=True)
-    partial = output.with_suffix(".partial")
-    with zipfile.ZipFile(partial, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name, text in generated.items():
+    entries: list[tuple[str, bytes]] = []
+    for name, text in generated.items():
+        check_clean(name, text)
+        entries.append((name, text.encode("utf-8")))
+    for path in members(include_embeddings):
+        name = path.relative_to(ROOT).as_posix()
+        if path.suffix in TEXT_SUFFIXES:
+            text = redact(path.read_text(encoding="utf-8"))
+            if path.suffix == ".json":
+                json.loads(text)
             check_clean(name, text)
-            archive.writestr(name, text)
-        for path in members():
-            name = path.relative_to(ROOT).as_posix()
-            if path.suffix in TEXT_SUFFIXES:
-                text = redact(path.read_text(encoding="utf-8"))
-                if path.suffix == ".json":
-                    json.loads(text)
-                check_clean(name, text)
-                archive.writestr(name, text)
-            elif path.suffix == ".npz":
-                archive.writestr(name, npz_bytes(name, path))
-            else:
-                raise SystemExit(f"no anonymity check defined for {name}")
+            entries.append((name, text.encode("utf-8")))
+        elif path.suffix == ".npz":
+            entries.append((name, npz_bytes(name, path)))
+        else:
+            raise SystemExit(f"no anonymity check defined for {name}")
+    partial = output.with_name(output.name + ".partial")
+    for name, data in entries:
+        path = partial / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     partial.rename(output)
-    with zipfile.ZipFile(output) as archive:
-        count = len(archive.namelist())
-    print(f"Wrote {output} ({count} files, {output.stat().st_size / 1e6:.1f} MB)")
+    print(f"Wrote {output} ({len(entries)} files, {sum(len(d) for _, d in entries) / 1e6:.1f} MB)")
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    build(parser.parse_args(argv).output)
+    parser.add_argument("--without-embeddings", action="store_true",
+                        help="leave out the frozen embeddings to keep the shared material small")
+    args = parser.parse_args(argv)
+    build(args.output, include_embeddings=not args.without_embeddings)
     return 0
 
 
